@@ -1,8 +1,8 @@
-#include "Zobrist.h"
+ï»¿#include "Zobrist.h"
 
-// Gerador de números pseudo-aleatórios simples (LCG)
-// É crucial que ele gere a MESMA sequência de números sempre que o programa roda,
-// para que as chaves Zobrist sejam consistentes e depuráveis.
+// Gerador de nÃºmeros pseudo-aleatÃ³rios simples (LCG)
+// Ã‰ crucial que ele gere a MESMA sequÃªncia de nÃºmeros sempre que o programa roda,
+// para que as chaves Zobrist sejam consistentes e depurÃ¡veis.
 class Random {
 private:
     Bitboard seed;
@@ -18,13 +18,13 @@ public:
 };
 
 namespace Zobrist {
-    // Definição das variáveis declaradas no .h
+    // DefiniÃ§Ã£o das variÃ¡veis declaradas no .h
     Bitboard peca_keys[to_u8(Peca::NUM_PECAS)][64];
     Bitboard roque_keys[16];
     Bitboard enpassant_keys[8];
     Bitboard lado_preto_key;
 
-    // Implementação da função de inicialização
+    // ImplementaÃ§Ã£o da funÃ§Ã£o de inicializaÃ§Ã£o
     void init() {
         Random rnd(1070372); // Uma semente fixa para garantir repetibilidade
 

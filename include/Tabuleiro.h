@@ -1,48 +1,50 @@
-#pragma once
+Ôªø#pragma once
 
 #ifndef TABULEIRO_H
 #define TABULEIRO_H
 
-#include "tipos.h" // Inclui nossas definiÁıes de Cor, Peca, Casa, etc.
+#include "tipos.h" // Inclui nossas defini√ß√µes de Cor, Peca, Casa, etc.
 #include <string>
 
 // A classe principal que representa o estado completo de um jogo de xadrez.
 class Tabuleiro {
 public:
-    // --- Construtor e ConfiguraÁ„o ---
-    Tabuleiro(); // Construtor padr„o
+    // --- Construtor e Configura√ß√£o ---
+    Tabuleiro(); // Construtor padr√£o
     void set_from_fen(const std::string& fen_string); // Configura o tabuleiro a partir de uma string FEN
 
     // --- Acesso ao Estado (Getters) ---
-    // MÈtodos "const" garantem que eles n„o modificam o tabuleiro, apenas leem informaÁıes.
+    // M√©todos "const" garantem que eles n√£o modificam o tabuleiro, apenas leem informa√ß√µes.
     Cor get_lado_a_jogar() const;
     Peca get_peca_em(Casa casa) const;
     Bitboard get_pecas(Cor cor, TipoPeca tipo_peca) const;
 
     Bitboard get_chave_zobrist() const;
 
+    Bitboard get_pecas_por_cor(Cor cor) const;
+
 private:
     // --- Membros Privados (O Estado Interno do Tabuleiro) ---
-    // NinguÈm de fora da classe pode acessar isso diretamente.
+    // Ningu√©m de fora da classe pode acessar isso diretamente.
 
     void limpar();
     void set_peca(Casa casa, Peca peca);
-    // PosiÁ„o de cada peÁa em um array para acesso r·pido
+    // Posi√ß√£o de cada pe√ßa em um array para acesso r√°pido
     Peca posicoes[to_u8(Casa::CasaNula)];
 
-    // Bitboards para cada tipo de peÁa e cor
+    // Bitboards para cada tipo de pe√ßa e cor
     Bitboard pecas_bb[to_u8(Cor::NUM_CORES)][to_u8(TipoPeca::NUM_TIPOS)];
     Bitboard pecas_por_cor_bb[to_u8(Cor::NUM_CORES)];
     Bitboard todas_pecas_bb;
 
-    // InformaÁıes de estado do jogo
+    // Informa√ß√µes de estado do jogo
     Cor lado_a_jogar;
-    u8 permissoes_roque; // Usaremos bits para representar as 4 permissıes
+    u8 permissoes_roque; // Usaremos bits para representar as 4 permiss√µes
     Casa casa_en_passant;
     u8 contador_regra50;
     u8 contador_ply;
 
-    // Chave de Zobrist para a posiÁ„o atual
+    // Chave de Zobrist para a posi√ß√£o atual
     Bitboard chave_zobrist;
 };
 

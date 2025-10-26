@@ -1,4 +1,4 @@
-#ifndef TIPOS_H
+Ôªø#ifndef TIPOS_H
 #define TIPOS_H
 
 #include <cstdint> // Para usar std::uint64_t, etc.
@@ -31,10 +31,10 @@ enum class Casa : u8 {
     A6, B6, C6, D6, E6, F6, G6, H6,
     A7, B7, C7, D7, E7, F7, G7, H7,
     A8, B8, C8, D8, E8, F8, G8, H8,
-    CasaNula // Valor para representar uma casa nula ou inv·lida
+    CasaNula // Valor para representar uma casa nula ou inv√°lida
 };
 
-// 3. Tipos de PeÁas (sem cor)
+// 3. Tipos de Pe√ßas (sem cor)
 enum class TipoPeca : u8 {
     Peao = 0,
     Cavalo = 1,
@@ -45,7 +45,7 @@ enum class TipoPeca : u8 {
     NUM_TIPOS
 };
 
-// 4. PeÁas (com cor, para representar o que est· em uma casa)
+// 4. Pe√ßas (com cor, para representar o que est√° em uma casa)
 enum class Peca : u8 {
     PecaNula = 0,
     PeaoBranco, CavaloBranco, BispoBranco, TorreBranco, DamaBranco, ReiBranco,
@@ -54,22 +54,22 @@ enum class Peca : u8 {
 };
 
 // =========================================================
-// FunÁıes Auxiliares (Helpers) para convers„o
+// Fun√ß√µes Auxiliares (Helpers) para convers√£o
 // =========================================================
 
-// Converte um enum para seu valor numÈrico subjacente (u8)
-// Marcar como 'inline constexpr' È uma boa pr·tica para funÁıes em headers.
+// Converte um enum para seu valor num√©rico subjacente (u8)
+// Marcar como 'inline constexpr' √© uma boa pr√°tica para fun√ß√µes em headers.
 inline constexpr u8 to_u8(Cor c) { return static_cast<u8>(c); }
 inline constexpr u8 to_u8(Casa c) { return static_cast<u8>(c); }
 inline constexpr u8 to_u8(TipoPeca tp) { return static_cast<u8>(tp); }
 inline constexpr u8 to_u8(Peca p) { return static_cast<u8>(p); }
 
-// ObtÈm a Cor de uma Peca
+// Obt√©m a Cor de uma Peca
 inline constexpr Cor cor_da_peca(Peca p) {
     return (to_u8(p) >= to_u8(Peca::PeaoBranco) && to_u8(p) <= to_u8(Peca::ReiBranco)) ? Cor::Branco : Cor::Preto;
 }
 
-// ObtÈm o TipoPeca de uma Peca (ex: PeaoBranco -> Peao)
+// Obt√©m o TipoPeca de uma Peca (ex: PeaoBranco -> Peao)
 inline constexpr TipoPeca tipo_da_peca(Peca p) {
     return static_cast<TipoPeca>((to_u8(p) - 1) % to_u8(TipoPeca::NUM_TIPOS));
 }

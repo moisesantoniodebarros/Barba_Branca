@@ -1,10 +1,15 @@
-// src/main.cpp
+﻿// src/main.cpp
 
 #include <iostream>
 #include <iomanip> // Para std::hex
 #include "Tabuleiro.h"
 #include "tipos.h"
 #include "Zobrist.h"
+#include "GeradorMovimentos.h"
+#include <clocale> // Para setlocale
+#include <windows.h> // Para SetConsoleOutputCP
+
+
 
 // --- Nova Função de Depuração ---
 // Imprime um bitboard no formato 8x8 para visualização.
@@ -23,8 +28,20 @@ void print_bitboard(Bitboard bb) {
     std::cout << "     a b c d e f g h" << std::endl << std::endl;
 }
 
+// Pega o índice do bit menos significativo (LSB - Least Significant Bit)
+inline Casa bit_para_casa(Bitboard b) {
+    unsigned long index;
+    _BitScanForward64(&index, b);
+    return static_cast<Casa>(index);
+}
+
+// Remove o bit menos significativo de um bitboard
+inline void pop_lsb(Bitboard& b) {
+    b &= b - 1;
+}
+
 int main()
-{
+{    
 	Zobrist::init(); // Inicializa as tabelas de Zobrist
 
     const std::string fen_posicao_inicial = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -54,9 +71,33 @@ int main()
     print_bitboard(tab.get_pecas(Cor::Preto, TipoPeca::Cavalo));
 
     // --- Teste Final: Verificando a Chave Zobrist ---
+
+    // 1. Ativa a formatação hexadecimal
+    std::cout << std::hex;
     std::cout << "\n--- Testando a Chave Zobrist ---" << std::endl;
     std::cout << "Chave Zobrist da posicao inicial (hex): 0x"
-        << std::hex << tab.get_chave_zobrist() << std::endl;
+        << tab.get_chave_zobrist() << std::endl;
+
+    // 2. RETORNA PARA A FORMATAÇÃO DECIMAL para o resto do programa
+    std::cout << std::dec;
+	
+    // --- Teste do Gerador de Movimentos ---
+    std::cout << "\n--- Testando o Gerador de Movimentos ---" << std::endl;
+
+    ListaMovimentos lista;
+    using namespace GeradorMovimentos;
+    gerar_movimentos(tab, lista);
+
+    std::cout << "Numero de movimentos de cavalo encontrados: " << lista.size() << std::endl;
+    std::cout << "Valor esperado: 4" << std::endl;
+
+
+    std::cout << "Numero 16 => " << int(bit_para_casa(16)) << std::endl;
+    std::cout << "Numero 24 => " << int(bit_para_casa(24)) << std::endl;
+	Bitboard N = 24;
+	std::cout << "Valor inicial: " << N << std::endl;
+    pop_lsb(N);
+    std::cout << "pop_lsb do numero 24 => " << N << std::endl;
 
 
     return 0;

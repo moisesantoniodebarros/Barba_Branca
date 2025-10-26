@@ -1,4 +1,4 @@
-// src/Tabuleiro.cpp
+ï»¿// src/Tabuleiro.cpp
 
 #include "Tabuleiro.h"
 #include "tipos.h"
@@ -6,7 +6,7 @@
 #include <string>
 #include <sstream>
 
-// --- Funções Auxiliares (privadas ao arquivo .cpp) ---
+// --- FunÃ§Ãµes Auxiliares (privadas ao arquivo .cpp) ---
 
 // Converte um char ('P', 'n', 'k', etc.) para o nosso enum Peca
 static Peca char_para_peca(char c) {
@@ -27,7 +27,7 @@ static Peca char_para_peca(char c) {
     }
 }
 
-// --- Implementação da Classe Tabuleiro ---
+// --- ImplementaÃ§Ã£o da Classe Tabuleiro ---
 
 void Tabuleiro::limpar() {
     // Zera todos os arrays e bitboards
@@ -43,7 +43,7 @@ void Tabuleiro::limpar() {
     }
     todas_pecas_bb = 0ULL;
 
-    // Zera as variáveis de estado
+    // Zera as variÃ¡veis de estado
     lado_a_jogar = Cor::Branco;
     permissoes_roque = 0;
     casa_en_passant = Casa::CasaNula;
@@ -52,19 +52,19 @@ void Tabuleiro::limpar() {
     chave_zobrist = 0ULL;
 }
 
-// O construtor agora simplesmente chama o método de limpeza.
+// O construtor agora simplesmente chama o mÃ©todo de limpeza.
 Tabuleiro::Tabuleiro() {
     limpar();
 }
 
 void Tabuleiro::set_peca(Casa casa, Peca peca) {
-    if (peca == Peca::PecaNula) return; // Não faz nada para peça nula
+    if (peca == Peca::PecaNula) return; // NÃ£o faz nada para peÃ§a nula
 
     const Cor cor = cor_da_peca(peca);
     const TipoPeca tipo = tipo_da_peca(peca);
     const Bitboard mascara_casa = (1ULL << to_u8(casa));
 
-    // 1. Atualiza o array de posições
+    // 1. Atualiza o array de posiÃ§Ãµes
     posicoes[to_u8(casa)] = peca;
 
     // 2. Atualiza os bitboards
@@ -72,22 +72,22 @@ void Tabuleiro::set_peca(Casa casa, Peca peca) {
     pecas_por_cor_bb[to_u8(cor)] |= mascara_casa;
     todas_pecas_bb |= mascara_casa;
 
-    // ATUALIZA A CHAVE ZOBRIST COM A PEÇA E A CASA
+    // ATUALIZA A CHAVE ZOBRIST COM A PEÃ‡A E A CASA
     chave_zobrist ^= Zobrist::peca_keys[to_u8(peca)][to_u8(casa)];
 }
 
-// Esta função faz o trabalho pesado de ler a string FEN e configurar o tabuleiro.
+// Esta funÃ§Ã£o faz o trabalho pesado de ler a string FEN e configurar o tabuleiro.
 void Tabuleiro::set_from_fen(const std::string& fen_string) {
 
-    limpar(); // Garante que estamos começando de um estado limpo.
+    limpar(); // Garante que estamos comeÃ§ando de um estado limpo.
 
     std::stringstream ss(fen_string);
     std::string parte;
 
-    // 1. Posição das Peças
+    // 1. PosiÃ§Ã£o das PeÃ§as
     ss >> parte;
-    u8 linha = 7; // Começa da linha 8 (índice 7)
-    u8 coluna = 0; // Começa da coluna 'a' (índice 0)
+    u8 linha = 7; // ComeÃ§a da linha 8 (Ã­ndice 7)
+    u8 coluna = 0; // ComeÃ§a da coluna 'a' (Ã­ndice 0)
 
     for (char c : parte) {
         if (c == '/') {
@@ -95,7 +95,7 @@ void Tabuleiro::set_from_fen(const std::string& fen_string) {
             coluna = 0;
         }
         else if (isdigit(c)) {
-            coluna += (c - '0'); // Pula o número de casas vazias
+            coluna += (c - '0'); // Pula o nÃºmero de casas vazias
         }
         else {
             Casa casa = static_cast<Casa>((linha * 8) + coluna);
@@ -111,7 +111,7 @@ void Tabuleiro::set_from_fen(const std::string& fen_string) {
     ss >> parte;
     lado_a_jogar = (parte == "w") ? Cor::Branco : Cor::Preto;
 
-    // 3. Permissões de Roque
+    // 3. PermissÃµes de Roque
     ss >> parte;
     if (parte != "-") {
         for (char c : parte) {
@@ -143,12 +143,12 @@ void Tabuleiro::set_from_fen(const std::string& fen_string) {
     ss >> parte;
     contador_ply = std::stoi(parte);
 
-    // 1. Atualiza a chave com as permissões de roque
+    // 1. Atualiza a chave com as permissÃµes de roque
     chave_zobrist ^= Zobrist::roque_keys[permissoes_roque];
 
     // 2. Atualiza com a casa de en passant, se houver
     if (casa_en_passant != Casa::CasaNula) {
-        int coluna_ep = to_u8(casa_en_passant) % 8; // A chave é baseada apenas na coluna
+        int coluna_ep = to_u8(casa_en_passant) % 8; // A chave Ã© baseada apenas na coluna
         chave_zobrist ^= Zobrist::enpassant_keys[coluna_ep];
     }
     // 3. Atualiza se for a vez das Pretas
@@ -158,7 +158,7 @@ void Tabuleiro::set_from_fen(const std::string& fen_string) {
 
 }
 
-// ... implementação dos getters permanece a mesma ...
+// ... implementaÃ§Ã£o dos getters permanece a mesma ...
 Cor Tabuleiro::get_lado_a_jogar() const {
     return lado_a_jogar;
 }
@@ -173,4 +173,8 @@ Bitboard Tabuleiro::get_pecas(Cor cor, TipoPeca tipo_peca) const {
 
 Bitboard Tabuleiro::get_chave_zobrist() const {
     return chave_zobrist;
+}
+
+Bitboard Tabuleiro::get_pecas_por_cor(Cor cor) const {
+    return pecas_por_cor_bb[to_u8(cor)];
 }
