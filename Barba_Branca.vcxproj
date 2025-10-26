@@ -125,7 +125,9 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Barba_Branca.cpp" />
+    <ClInclude Include="include\tipos.h" />
+  </ItemGroup>
+  <ItemGroup>
     <ClCompile Include="src\Barba_Branca.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
