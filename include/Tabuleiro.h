@@ -19,10 +19,14 @@ public:
     Peca get_peca_em(Casa casa) const;
     Bitboard get_pecas(Cor cor, TipoPeca tipo_peca) const;
 
+    Bitboard get_chave_zobrist() const;
+
 private:
     // --- Membros Privados (O Estado Interno do Tabuleiro) ---
     // Ninguém de fora da classe pode acessar isso diretamente.
 
+    void limpar();
+    void set_peca(Casa casa, Peca peca);
     // Posição de cada peça em um array para acesso rápido
     Peca posicoes[to_u8(Casa::CasaNula)];
 

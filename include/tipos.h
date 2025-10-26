@@ -49,7 +49,8 @@ enum class TipoPeca : u8 {
 enum class Peca : u8 {
     PecaNula = 0,
     PeaoBranco, CavaloBranco, BispoBranco, TorreBranco, DamaBranco, ReiBranco,
-    PeaoPreto, CavaloPreto, BispoPreto, TorrePreto, DamaPreto, ReiPreto
+    PeaoPreto, CavaloPreto, BispoPreto, TorrePreto, DamaPreto, ReiPreto,
+    NUM_PECAS
 };
 
 // =========================================================
@@ -62,5 +63,15 @@ inline constexpr u8 to_u8(Cor c) { return static_cast<u8>(c); }
 inline constexpr u8 to_u8(Casa c) { return static_cast<u8>(c); }
 inline constexpr u8 to_u8(TipoPeca tp) { return static_cast<u8>(tp); }
 inline constexpr u8 to_u8(Peca p) { return static_cast<u8>(p); }
+
+// Obtém a Cor de uma Peca
+inline constexpr Cor cor_da_peca(Peca p) {
+    return (to_u8(p) >= to_u8(Peca::PeaoBranco) && to_u8(p) <= to_u8(Peca::ReiBranco)) ? Cor::Branco : Cor::Preto;
+}
+
+// Obtém o TipoPeca de uma Peca (ex: PeaoBranco -> Peao)
+inline constexpr TipoPeca tipo_da_peca(Peca p) {
+    return static_cast<TipoPeca>((to_u8(p) - 1) % to_u8(TipoPeca::NUM_TIPOS));
+}
 
 #endif // TIPOS_H
