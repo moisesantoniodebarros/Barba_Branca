@@ -9,6 +9,7 @@
 
 using Bitboard = std::uint64_t;
 using u8 = std::uint8_t;
+using u64 = std::uint64_t;
 
 // =========================================================
 // Enum Class para Tipos de Xadrez (Seguros e Modernos)

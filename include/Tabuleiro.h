@@ -23,6 +23,8 @@ public:
 
     Bitboard get_pecas_por_cor(Cor cor) const;
 
+    Casa get_casa_en_passant() const;
+
 private:
     // --- Membros Privados (O Estado Interno do Tabuleiro) ---
     // Ninguém de fora da classe pode acessar isso diretamente.

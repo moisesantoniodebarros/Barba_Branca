@@ -178,3 +178,7 @@ Bitboard Tabuleiro::get_chave_zobrist() const {
 Bitboard Tabuleiro::get_pecas_por_cor(Cor cor) const {
     return pecas_por_cor_bb[to_u8(cor)];
 }
+
+Casa Tabuleiro::get_casa_en_passant() const {
+    return casa_en_passant;
+}
