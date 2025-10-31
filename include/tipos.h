@@ -1,4 +1,6 @@
-﻿#ifndef TIPOS_H
+﻿#pragma once
+
+#ifndef TIPOS_H
 #define TIPOS_H
 
 #include <cstdint> // Para usar std::uint64_t, etc.
@@ -15,14 +17,14 @@ using u64 = std::uint64_t;
 // Enum Class para Tipos de Xadrez (Seguros e Modernos)
 // =========================================================
 
-// 1. Cor (Branco/Preto)
+/** @brief Define a cor de um jogador ou peça. */
 enum class Cor : u8 {
     Branco,
     Preto,
     NUM_CORES
 };
 
-// 2. Casas do Tabuleiro (A1=0, H8=63)
+/** @brief Define as 64 casas do tabuleiro, de A1 a H8. */
 enum class Casa : u8 {
     A1, B1, C1, D1, E1, F1, G1, H1,
     A2, B2, C2, D2, E2, F2, G2, H2,
@@ -35,7 +37,7 @@ enum class Casa : u8 {
     CasaNula // Valor para representar uma casa nula ou inválida
 };
 
-// 3. Tipos de Peças (sem cor)
+/** @brief Define os 6 tipos de peças, sem cor. */
 enum class TipoPeca : u8 {
     Peao = 0,
     Cavalo = 1,
@@ -46,7 +48,7 @@ enum class TipoPeca : u8 {
     NUM_TIPOS
 };
 
-// 4. Peças (com cor, para representar o que está em uma casa)
+/** @brief Define uma peça específica com cor. */
 enum class Peca : u8 {
     PecaNula = 0,
     PeaoBranco, CavaloBranco, BispoBranco, TorreBranco, DamaBranco, ReiBranco,
@@ -55,22 +57,56 @@ enum class Peca : u8 {
 };
 
 // =========================================================
+// Estruturas de Estado
+// =========================================================
+
+/**
+ * @struct DireitosRoque
+ * @brief Representa as permissões de roque para ambos os jogadores.
+ * @details Esta struct oferece uma maneira type-safe e legível de acessar
+ *          as permissões de roque, em vez de manipular bits diretamente.
+ */
+struct DireitosRoque {
+    bool branco_roque_curto = false;
+    bool branco_roque_longo = false;
+    bool preto_roque_curto = false;
+    bool preto_roque_longo = false;
+
+    /** @brief Construtor padrão, inicializa sem direitos de roque. */
+    DireitosRoque() = default;
+
+    /**
+     * @brief Construtor explícito a partir de uma máscara de bits.
+     * @param[in] mask A máscara de bits onde:
+     *                 - bit 0 (1): Roque curto branco ('K')
+     *                 - bit 1 (2): Roque longo branco ('Q')
+     *                 - bit 2 (4): Roque curto preto ('k')
+     *                 - bit 3 (8): Roque longo preto ('q')
+     */
+    explicit DireitosRoque(u8 mask) {
+        branco_roque_curto = (mask & 1);
+        branco_roque_longo = (mask & 2);
+        preto_roque_curto = (mask & 4);
+        preto_roque_longo = (mask & 8);
+    }
+};
+
+// =========================================================
 // Funções Auxiliares (Helpers) para conversão
 // =========================================================
 
-// Converte um enum para seu valor numérico subjacente (u8)
-// Marcar como 'inline constexpr' é uma boa prática para funções em headers.
+/** @brief Converte um enum para seu valor numérico subjacente (u8). */
 inline constexpr u8 to_u8(Cor c) { return static_cast<u8>(c); }
 inline constexpr u8 to_u8(Casa c) { return static_cast<u8>(c); }
 inline constexpr u8 to_u8(TipoPeca tp) { return static_cast<u8>(tp); }
 inline constexpr u8 to_u8(Peca p) { return static_cast<u8>(p); }
 
-// Obtém a Cor de uma Peca
+/** @brief Obtém a Cor de uma Peca. */
 inline constexpr Cor cor_da_peca(Peca p) {
     return (to_u8(p) >= to_u8(Peca::PeaoBranco) && to_u8(p) <= to_u8(Peca::ReiBranco)) ? Cor::Branco : Cor::Preto;
 }
 
-// Obtém o TipoPeca de uma Peca (ex: PeaoBranco -> Peao)
+/** @brief Obtém o TipoPeca de uma Peca (ex: PeaoBranco -> Peao). */
 inline constexpr TipoPeca tipo_da_peca(Peca p) {
     return static_cast<TipoPeca>((to_u8(p) - 1) % to_u8(TipoPeca::NUM_TIPOS));
 }

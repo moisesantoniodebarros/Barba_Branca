@@ -46,12 +46,19 @@ int main()
 {    
 	Zobrist::init(); // Inicializa as tabelas de Zobrist
 
-    //const std::string fen_posicao_inicial = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    const std::string fen_posicao_inicial = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     //const std::string fen_posicao_inicial = "r3k2r/ppp2ppp/2n5/5pP1/3p4/4PN2/PPPP1P1P/R3K2R w KQkq g6 0 1";
     //const std::string fen_posicao_inicial = "r3k2r/ppp2ppp/2n5/3p1b2/4P3/8/PPPP1PPP/R3K2R b KQkq e3 0 1";
     //const std::string fen_posicao_inicial = "r3k2r/ppp2ppp/2n5/5b2/3pP3/8/PPPP1PPP/R3K2R b KQkq d3 0 1";
-    const std::string fen_posicao_inicial = "3rk2r/ppp1Bppp/2n5/8/3pP3/2P5/PP1P1PPP/R3K2R w KQkq e3 0 1";
-	//const std::string fen_posicao_inicial = "3k4/8/8/3B4/8/8/8/2K5 w - - 0 1";
+    //const std::string fen_posicao_inicial = "3rk2r/ppp1Bppp/2n5/8/3pP3/2P5/PP1P1PPP/R3K2R w KQkq e3 0 1";
+	//const std::string fen_posicao_inicial = "2k5/8/8/3R4/8/8/8/3K4 w - - 0 1";
+    //const std::string fen_posicao_inicial = "3rk2r/ppp1Bppp/2n5/8/3pP3/2Pb4/PP1P1PPP/R3K2R b KQkq e3 0 1";
+    //const std::string fen_posicao_inicial = "3rk2r/ppp1Bppp/2n5/8/3p4/2Pb4/PP1P1PPP/R3K2R b KQkq e3 0 1";
+    //const std::string fen_posicao_inicial = "3rk2r/ppp1Bppp/2n3p1/8/3p4/2Pb4/PP1P1PPP/R3K2R b KQkq e3 0 1";
+    //const std::string fen_posicao_inicial = "3rk2r/ppp1Bppp/2n5/8/3pP3/2Pb4/PP1P1BPP/R3K2R b KQkq e3 0 1";
+    //const std::string fen_posicao_inicial = "3rk2r/ppp1Bppp/2n5/8/3pP3/2Pb4/PP1P2PP/R3K2R w KQkq e3 0 1";
+    //const std::string fen_posicao_inicial = "3rk2r/ppp2ppp/2n5/8/3pP3/2Pb4/PP1P1BPP/R3K2R w KQkq e3 0 1";
+    //const std::string fen_posicao_inicial = "b2rk2r/pppbBppp/2n5/8/3pP3/2Pb4/PP1P1PPP/R3K1BR b KQkq e3 0 1";
 
 	//std::cin;// Pausa para ver a saída no Windows
     //Ataques::generate_all_magics();
@@ -116,17 +123,17 @@ int main()
     using namespace GeradorMovimentos;
     gerar_movimentos(tab, lista);
 
-    std::cout << "Numero de movimentos encontrados (Peoes + Cavalos): " << lista.size() << std::endl;
-    std::cout << "Valor esperado: 20" << std::endl;
+    std::cout << "Numero de movimentos encontrados (Torre): " << lista.size() << std::endl;
+    //std::cout << "Valor esperado: 20" << std::endl;
 
-
+    /*
     std::cout << "Numero 16 => " << int(bit_para_casa(16)) << std::endl;
     std::cout << "Numero 24 => " << int(bit_para_casa(24)) << std::endl;
 	Bitboard N = 24;
 	std::cout << "Valor inicial: " << N << std::endl;
     pop_lsb(N);
     std::cout << "pop_lsb do numero 24 => " << N << std::endl;
-    
+    */
 
     return 0;
 }
