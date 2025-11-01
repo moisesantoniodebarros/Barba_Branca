@@ -1,4 +1,37 @@
-﻿// src/main.cpp
+﻿// src/Barba_Branca.cpp
+
+#include "UCI.h"
+#include "ataques.h"
+#include "Zobrist.h"
+#include <windows.h>
+#include <clocale>
+
+int main() {
+    // --- Configuração Inicial do Programa ---
+    setlocale(LC_ALL, ".UTF8");
+    SetConsoleOutputCP(CP_UTF8);
+
+    // Inicializa os subsistemas do motor
+    Zobrist::init();
+    Ataques::init();
+
+    // --- Inicia o Motor ---
+    UCI uci;
+    uci.loop();
+
+    return 0;
+}
+
+
+
+
+
+
+
+
+//Comentei todo o código para que se precisar de alguma função de depuração, já esteja tudo aqui.   
+/*
+// src/main.cpp
 
 #include <iostream>
 #include <iomanip> // Para std::hex
@@ -126,6 +159,8 @@ int main()
     std::cout << "Numero de movimentos encontrados (Torre): " << lista.size() << std::endl;
     //std::cout << "Valor esperado: 20" << std::endl;
 
+    */
+
     /*
     std::cout << "Numero 16 => " << int(bit_para_casa(16)) << std::endl;
     std::cout << "Numero 24 => " << int(bit_para_casa(24)) << std::endl;
@@ -134,6 +169,7 @@ int main()
     pop_lsb(N);
     std::cout << "pop_lsb do numero 24 => " << N << std::endl;
     */
-
+/*
     return 0;
 }
+*/

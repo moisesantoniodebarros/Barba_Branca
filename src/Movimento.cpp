@@ -1,7 +1,7 @@
-#include "Movimento.h"
+Ôªø#include "Movimento.h"
 
-// Tabela de convers„o para transformar um enum Casa em sua representaÁ„o de string.
-// Isso È muito mais r·pido do que calcular a string toda vez.
+// Tabela de convers√£o para transformar um enum Casa em sua representa√ß√£o de string.
+// Isso √© muito mais r√°pido do que calcular a string toda vez.
 static const char* casa_para_str[64] = {
     "a1", "b1", "c1", "d1", "e1", "f1", "g1", "h1",
     "a2", "b2", "c2", "d2", "e2", "f2", "g2", "h2",
@@ -14,20 +14,20 @@ static const char* casa_para_str[64] = {
 };
 
 /**
- * @brief ImplementaÁ„o da convers„o do movimento para string UCI.
+ * @brief Implementa√ß√£o da convers√£o do movimento para string UCI.
  */
 std::string Movimento::to_uci_string() const {
-    // ComeÁa com a string base "de"-"para"
+    // Come√ßa com a string base "de"-"para"
     std::string uci = std::string(casa_para_str[to_u8(de)]) + std::string(casa_para_str[to_u8(para)]);
 
-    // Se for uma promoÁ„o, adiciona a letra da peÁa de promoÁ„o em min˙scula
+    // Se for uma promo√ß√£o, adiciona a letra da pe√ßa de promo√ß√£o em min√∫scula
     if (flag == MovimentoFlag::Promocao) {
         switch (peca_promocao) {
         case TipoPeca::Dama:   uci += 'q'; break;
         case TipoPeca::Torre:  uci += 'r'; break;
         case TipoPeca::Bispo:  uci += 'b'; break;
         case TipoPeca::Cavalo: uci += 'n'; break;
-        default: break; // N„o deve acontecer
+        default: break; // N√£o deve acontecer
         }
     }
 
