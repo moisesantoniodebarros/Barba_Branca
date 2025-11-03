@@ -6,6 +6,7 @@
 #define UCI_H
 
 #include "Tabuleiro.h"
+
 #include <string>
 #include <sstream> // Usado para parsear os comandos
 
@@ -40,12 +41,25 @@ private:
     void uci_go(std::stringstream& ss);
 
     /**
+     * @brief Função recursiva auxiliar para o teste Perft.
+     * @param profundidade A profundidade atual da busca.
+     * @return O número de nós (movimentos) encontrados na profundidade especificada.
+	 */ 
+    uint64_t perft_recursivo(int depth);    
+
+    /**
      * @brief Ferramenta de depuração para contar os nós de movimento (Perft).
      * @details Executa uma busca Perft a partir da posição atual para verificar a
      *          corretude do gerador de movimentos.
      * @param depth A profundidade da busca Perft.
      */
     void perft_test(int depth);
+
+	void perft_test_dividido(int depth);
+
+    void perft_test_comparacao(int depth);
+
+    
 
     /** @brief A instância do tabuleiro que o motor usará para a partida atual. */
     Tabuleiro tabuleiro;

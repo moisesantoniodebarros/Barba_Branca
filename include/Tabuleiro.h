@@ -4,7 +4,23 @@
 #define TABULEIRO_H
 
 #include "tipos.h"
+#include "movimento.h" // Inclui a definição de Movimento
 #include <string>
+
+/**
+ * @struct EstadoTabuleiro
+ * @brief Armazena o estado do tabuleiro que é modificado por um lance.
+ * @details Usado para desfazer um movimento de forma rápida e precisa, restaurando
+ *          o tabuleiro para o estado exato em que estava antes do lance.
+ */
+struct EstadoTabuleiro {
+    Bitboard chave_zobrist;
+    Casa casa_en_passant;
+    u8 permissoes_roque;
+    u8 contador_regra50;
+    // A peça capturada já está no objeto Movimento, então não precisamos duplicá-la aqui.
+};
+
 
 /**
  * @class Tabuleiro
@@ -55,11 +71,48 @@ public:
     /** @brief Retorna a chave de Zobrist para a posição atual. */
     Bitboard get_chave_zobrist() const;
 
+    /** @brief Retorna um bitboard com todas as peças no tabuleiro (brancas e pretas). */
+    Bitboard get_ocupadas() const;
+
+    /** @brief Retorna a casa onde o rei de uma determinada cor está. */
+    Casa get_casa_rei(Cor cor) const;
+
+    /**
+     * @brief Executa um movimento no tabuleiro.
+     * @details Atualiza todas as estruturas de dados internas (bitboards, array de posições,
+     *          chave Zobrist, etc.) para refletir o novo estado após o lance.
+     * @param mov O movimento a ser executado.
+     * @return Um objeto EstadoTabuleiro contendo as informações necessárias para desfazer o lance.
+     */
+    EstadoTabuleiro fazer_movimento(const Movimento& mov);
+
+    /**
+     * @brief Desfaz um movimento no tabuleiro.
+     * @details Restaura o tabuleiro para o estado em que estava antes do lance,
+     *          usando as informações do movimento e do estado salvo.
+     * @param mov O mesmo movimento que foi feito.
+     * @param estado_antigo O objeto EstadoTabuleiro retornado por fazer_movimento.
+     */
+    void desfazer_movimento(const Movimento& mov, const EstadoTabuleiro& estado_antigo);
+
+    /**
+     * @brief Verifica se uma determinada casa está sendo atacada pela cor especificada.
+     * @param casa A casa a ser verificada.
+     * @param cor_atacante A cor das peças que podem estar atacando.
+     * @return true se a casa estiver sob ataque, false caso contrário.
+     */ 
+    bool casa_esta_atacada(Casa casa, Cor cor_atacante) const;
+
+
 private:
     // --- Membros Privados (Estado Interno do Tabuleiro) ---
 
     /** @brief Reseta o tabuleiro para um estado vazio. */
     void limpar();
+
+    void colocar_peca(Casa casa, Peca peca);
+    void remover_peca(Casa casa);
+    void mover_peca(Casa de, Casa para);
 
     /** @brief Coloca uma peça em uma casa e atualiza todas as estruturas de dados. */
     void set_peca(Casa casa, Peca peca);

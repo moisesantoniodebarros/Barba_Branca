@@ -1,6 +1,11 @@
 ﻿#include "Tabuleiro.h"
 #include "tipos.h"
 #include "Zobrist.h"
+#include "ataques.h"
+#include "ataques_precalculados.h"
+#include "bit_utils.h"
+
+
 #include <string>
 #include <sstream>
 #include <cctype> // Para isdigit
@@ -25,6 +30,319 @@ namespace {
 }
 
 // --- Implementação da Classe Tabuleiro ---
+
+// =========================================================
+// IMPLEMENTAÇÃO DOS HELPERS PRIVADOS (colocar/remover/mover)
+// =========================================================
+
+/**
+ * @brief Coloca uma peça em uma casa, atualizando todas as estruturas de dados.
+ */
+void Tabuleiro::colocar_peca(Casa casa, Peca peca) {
+    const u8 idx_casa = to_u8(casa);
+    const Bitboard mascara_casa = (1ULL << idx_casa);
+
+    posicoes[idx_casa] = peca;
+
+    const Cor cor = cor_da_peca(peca);
+    const TipoPeca tipo = tipo_da_peca(peca);
+
+    pecas_bb[to_u8(cor)][to_u8(tipo)] |= mascara_casa;
+    pecas_por_cor_bb[to_u8(cor)] |= mascara_casa;
+    todas_pecas_bb |= mascara_casa;
+
+    chave_zobrist ^= Zobrist::peca_keys[to_u8(peca)][idx_casa];
+}
+
+/**
+ * @brief Remove uma peça de uma casa, atualizando todas as estruturas de dados.
+ */
+void Tabuleiro::remover_peca(Casa casa) {
+    const u8 idx_casa = to_u8(casa);
+    const Peca peca = posicoes[idx_casa];
+    if (peca == Peca::PecaNula) return;
+
+    const Bitboard mascara_casa = ~(1ULL << idx_casa);
+
+    const Cor cor = cor_da_peca(peca);
+    const TipoPeca tipo = tipo_da_peca(peca);
+
+    posicoes[idx_casa] = Peca::PecaNula;
+
+    pecas_bb[to_u8(cor)][to_u8(tipo)] &= mascara_casa;
+    pecas_por_cor_bb[to_u8(cor)] &= mascara_casa;
+    todas_pecas_bb &= mascara_casa;
+
+    chave_zobrist ^= Zobrist::peca_keys[to_u8(peca)][idx_casa];
+}
+
+/**
+ * @brief Move uma peça de uma casa para outra. Mais eficiente que remover e depois colocar.
+ */
+void Tabuleiro::mover_peca(Casa de, Casa para) {
+    const u8 idx_de = to_u8(de);
+    const u8 idx_para = to_u8(para);
+    const Peca peca = posicoes[idx_de];
+    const Bitboard mascara_movimento = (1ULL << idx_de) | (1ULL << idx_para);
+
+    posicoes[idx_de] = Peca::PecaNula;
+    posicoes[idx_para] = peca;
+
+    const Cor cor = cor_da_peca(peca);
+    const TipoPeca tipo = tipo_da_peca(peca);
+
+    pecas_bb[to_u8(cor)][to_u8(tipo)] ^= mascara_movimento;
+    pecas_por_cor_bb[to_u8(cor)] ^= mascara_movimento;
+    todas_pecas_bb ^= mascara_movimento;
+
+    chave_zobrist ^= Zobrist::peca_keys[to_u8(peca)][idx_de];
+    chave_zobrist ^= Zobrist::peca_keys[to_u8(peca)][idx_para];
+}
+
+/**
+ * @brief Verifica se uma determinada casa está sendo atacada pela cor especificada.
+ * @param casa A casa a ser verificada.
+ * @param cor_atacante A cor das peças que podem estar atacando.
+ * @return true se a casa estiver sob ataque, false caso contrário.
+ */
+bool Tabuleiro::casa_esta_atacada(Casa casa, Cor cor_atacante) const {
+    const Bitboard ocupadas = get_ocupadas();
+
+    // Ataques de Peão
+    Cor cor_rival = (cor_atacante == Cor::Branco) ? Cor::Preto : Cor::Branco;
+    if (ataques_peao_bb[to_u8(cor_rival)][to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Peao)) return true;
+
+    // Ataques de Cavalo e Rei
+    if (ataques_cavalo_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Cavalo)) return true;
+    if (ataques_rei_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Rei)) return true;
+
+    // Ataques Deslizantes (usando a classe Ataques)
+    if (Ataques::get_ataques_bispo(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Bispo) | get_pecas(cor_atacante, TipoPeca::Dama))) return true;
+    if (Ataques::get_ataques_torre(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Torre) | get_pecas(cor_atacante, TipoPeca::Dama))) return true;
+
+    return false;
+}
+
+// =========================================================
+// IMPLEMENTAÇÃO DE FAZER/DESFAZER MOVIMENTO
+// =========================================================
+
+EstadoTabuleiro Tabuleiro::fazer_movimento(const Movimento& mov) {
+
+    // 1. Salva o estado atual
+    const EstadoTabuleiro estado_antigo = {
+        chave_zobrist,
+        casa_en_passant,
+        permissoes_roque,
+        contador_regra50
+    };
+
+    contador_ply++;
+    contador_regra50++;
+
+    // -- INÍCIO DA CORREÇÃO LÓGICA --
+
+    // 2. Sempre remove a chave do en passant anterior. A nova será definida apenas se necessário.
+    if (casa_en_passant != Casa::CasaNula) {
+        chave_zobrist ^= Zobrist::enpassant_keys[to_u8(casa_en_passant) % 8];
+    }
+
+    // 3. Trata capturas
+    if ((mov.flag & MovimentoFlag::Captura) != MovimentoFlag::Nenhum) {
+        Casa casa_captura = mov.para;
+        if ((mov.flag & MovimentoFlag::EnPassant) != MovimentoFlag::Nenhum) {
+            // Para En Passant, a peça capturada está "atrás" da casa de destino.
+            casa_captura = (lado_a_jogar == Cor::Branco)
+                ? static_cast<Casa>(to_u8(mov.para) - 8)
+                : static_cast<Casa>(to_u8(mov.para) + 8);
+        }
+        remover_peca(casa_captura);
+        contador_regra50 = 0; // Reseta por captura.
+    }
+
+    // 4. Move a peça principal
+    const Peca peca_movida = posicoes[to_u8(mov.de)];
+    if (tipo_da_peca(peca_movida) == TipoPeca::Peao) contador_regra50 = 0;
+    mover_peca(mov.de, mov.para);
+
+    // 5. Lida com lances especiais
+    if ((mov.flag & MovimentoFlag::AvancoDuploPeao) != MovimentoFlag::Nenhum) {
+        casa_en_passant = (lado_a_jogar == Cor::Branco) ? static_cast<Casa>(to_u8(mov.de) + 8) : static_cast<Casa>(to_u8(mov.de) - 8);
+        chave_zobrist ^= Zobrist::enpassant_keys[to_u8(casa_en_passant) % 8];
+    }
+    else {
+        casa_en_passant = Casa::CasaNula; // Garante que foi zerada se não for avanço duplo
+    }
+
+    if ((mov.flag & MovimentoFlag::Promocao) != MovimentoFlag::Nenhum) {
+        remover_peca(mov.para); // Remove o peão que chegou.
+        // Reconstrói a peça promovida com a cor correta.
+        Peca peca_promovida = (lado_a_jogar == Cor::Branco)
+            ? static_cast<Peca>(to_u8(Peca::PeaoBranco) + to_u8(mov.peca_promocao))
+            : static_cast<Peca>(to_u8(Peca::PeaoPreto) + to_u8(mov.peca_promocao));
+        colocar_peca(mov.para, peca_promovida);
+    }
+    else if ((mov.flag & MovimentoFlag::Roque) != MovimentoFlag::Nenhum) {
+        switch (mov.para) {
+        case Casa::G1: mover_peca(Casa::H1, Casa::F1); break;
+        case Casa::C1: mover_peca(Casa::A1, Casa::D1); break;
+        case Casa::G8: mover_peca(Casa::H8, Casa::F8); break;
+        case Casa::C8: mover_peca(Casa::A8, Casa::D8); break;
+        default: break;
+        }
+    }
+
+    // 6. Atualiza permissões de roque
+    chave_zobrist ^= Zobrist::roque_keys[permissoes_roque];
+    permissoes_roque &= G_permissoes_roque_mask[to_u8(mov.de)];
+    permissoes_roque &= G_permissoes_roque_mask[to_u8(mov.para)];
+    chave_zobrist ^= Zobrist::roque_keys[permissoes_roque];
+
+    // 7. Muda o lado a jogar
+    lado_a_jogar = (lado_a_jogar == Cor::Branco) ? Cor::Preto : Cor::Branco;
+    chave_zobrist ^= Zobrist::lado_preto_key;
+
+    return estado_antigo;
+}
+
+/*
+EstadoTabuleiro Tabuleiro::fazer_movimento(const Movimento& mov) {
+
+    // 1. Salva o estado atual para poder ser desfeito.
+    // Usamos inicialização de agregado padrão do C++, que depende da ordem.
+    // Usamos um inicializador agregado para garantir que todos os campos sejam preenchidos.    
+    
+    const EstadoTabuleiro estado_antigo = {
+        chave_zobrist,
+        casa_en_passant,
+        permissoes_roque,
+        contador_regra50
+    };
+
+    // Atualiza contadores de lance.
+    contador_ply++;
+    contador_regra50++;
+
+    // Remove a chave Zobrist da permissão de roque atual (será recalculada).
+    chave_zobrist ^= Zobrist::roque_keys[permissoes_roque];
+
+    // Remove a chave Zobrist do en passant antigo (se houver).
+    if (casa_en_passant != Casa::CasaNula) {
+        chave_zobrist ^= Zobrist::enpassant_keys[to_u8(casa_en_passant) % 8];
+        casa_en_passant = Casa::CasaNula; // Zera por padrão.
+    }
+
+    // 2. Trata capturas.
+    if ((mov.flag & MovimentoFlag::Captura) != MovimentoFlag::Nenhum) {
+        Casa casa_captura = mov.para;
+        if ((mov.flag & MovimentoFlag::EnPassant) != MovimentoFlag::Nenhum) {
+            // Para En Passant, a peça capturada está "atrás" da casa de destino.
+            casa_captura = (lado_a_jogar == Cor::Branco)
+                ? static_cast<Casa>(to_u8(mov.para) - 8)
+                : static_cast<Casa>(to_u8(mov.para) + 8);
+        }
+        remover_peca(casa_captura);
+        contador_regra50 = 0; // Reseta por captura.
+    }
+
+    // 3. Move a peça principal.
+    const Peca peca_movida = posicoes[to_u8(mov.de)];
+    mover_peca(mov.de, mov.para);
+
+    if (tipo_da_peca(peca_movida) == TipoPeca::Peao) {
+        contador_regra50 = 0; // Reseta por movimento de peão.
+    }
+
+    // 4. Lida com lances especiais (Promoção, Roque, Avanço Duplo).
+    if ((mov.flag & MovimentoFlag::Promocao) != MovimentoFlag::Nenhum) {
+        remover_peca(mov.para); // Remove o peão que chegou.
+        // Reconstrói a peça promovida com a cor correta.
+        Peca peca_promovida = (lado_a_jogar == Cor::Branco)
+            ? static_cast<Peca>(to_u8(Peca::PeaoBranco) + to_u8(mov.peca_promocao))
+            : static_cast<Peca>(to_u8(Peca::PeaoPreto) + to_u8(mov.peca_promocao));
+        colocar_peca(mov.para, peca_promovida);
+    }
+    else if ((mov.flag & MovimentoFlag::Roque) != MovimentoFlag::Nenhum) {
+        switch (mov.para) {
+        case Casa::G1: mover_peca(Casa::H1, Casa::F1); break;
+        case Casa::C1: mover_peca(Casa::A1, Casa::D1); break;
+        case Casa::G8: mover_peca(Casa::H8, Casa::F8); break;
+        case Casa::C8: mover_peca(Casa::A8, Casa::D8); break;
+        default: break;
+        }
+    }
+    else if ((mov.flag & MovimentoFlag::AvancoDuploPeao) != MovimentoFlag::Nenhum) {
+        casa_en_passant = (lado_a_jogar == Cor::Branco)
+            ? static_cast<Casa>(to_u8(mov.de) + 8)
+            : static_cast<Casa>(to_u8(mov.de) - 8);
+        chave_zobrist ^= Zobrist::enpassant_keys[to_u8(casa_en_passant) % 8];
+    }
+
+    // 5. Atualiza o resto do estado do tabuleiro.
+    permissoes_roque &= G_permissoes_roque_mask[to_u8(mov.de)];
+    permissoes_roque &= G_permissoes_roque_mask[to_u8(mov.para)];
+    chave_zobrist ^= Zobrist::roque_keys[permissoes_roque]; // Adiciona a chave nova.
+
+    lado_a_jogar = (lado_a_jogar == Cor::Branco) ? Cor::Preto : Cor::Branco;
+    chave_zobrist ^= Zobrist::lado_preto_key;
+
+    return estado_antigo;
+}
+*/
+void Tabuleiro::desfazer_movimento(const Movimento& mov, const EstadoTabuleiro& estado_antigo) {
+    // A ordem de desfazer é o inverso de fazer.
+
+    // 1. Restaura estado do tabuleiro (lado, roque, ep, contadores).
+    lado_a_jogar = (lado_a_jogar == Cor::Branco) ? Cor::Preto : Cor::Branco; // Volta para o lado que jogou.
+    permissoes_roque = estado_antigo.permissoes_roque;
+    casa_en_passant = estado_antigo.casa_en_passant;
+    contador_regra50 = estado_antigo.contador_regra50;
+    contador_ply--;
+
+    // 2. Desfaz o movimento da peça principal.
+    Peca peca_que_moveu = posicoes[to_u8(mov.para)]; // Pega a peça antes de movê-la de volta.
+    mover_peca(mov.para, mov.de);
+
+    // 3. Lida com lances especiais.
+    if ((mov.flag & MovimentoFlag::Promocao) != MovimentoFlag::Nenhum) {
+        remover_peca(mov.de); // Remove a peça promovida.
+        Peca peao = (lado_a_jogar == Cor::Branco) ? Peca::PeaoBranco : Peca::PeaoPreto;
+        colocar_peca(mov.de, peao); // Coloca o peão de volta.
+    }
+    else if ((mov.flag & MovimentoFlag::Roque) != MovimentoFlag::Nenhum) {
+        switch (mov.para) {
+        case Casa::G1: mover_peca(Casa::F1, Casa::H1); break;
+        case Casa::C1: mover_peca(Casa::D1, Casa::A1); break;
+        case Casa::G8: mover_peca(Casa::F8, Casa::H8); break;
+        case Casa::C8: mover_peca(Casa::D8, Casa::A8); break;
+        default: break;
+        }
+    }
+
+    // 4. Coloca a peça capturada de volta no tabuleiro.
+    // Usamos TipoPeca::NUM_TIPOS como 'Nenhum'.
+    if ((mov.flag & MovimentoFlag::Captura) != MovimentoFlag::Nenhum) {
+        Casa casa_captura = mov.para;
+        // Se foi En Passant, a casa de captura é diferente.
+        if ((mov.flag & MovimentoFlag::EnPassant) != MovimentoFlag::Nenhum) {
+            casa_captura = (lado_a_jogar == Cor::Branco)
+                ? static_cast<Casa>(to_u8(mov.para) - 8)
+                : static_cast<Casa>(to_u8(mov.para) + 8);
+        }
+
+        // Reconstrói a peça capturada com a cor correta (a cor do oponente).
+        Cor cor_rival = (lado_a_jogar == Cor::Branco) ? Cor::Preto : Cor::Branco;
+        Peca peca_capturada_reconstruida = (cor_rival == Cor::Branco)
+            ? static_cast<Peca>(to_u8(Peca::PeaoBranco) + to_u8(mov.peca_capturada))
+            : static_cast<Peca>(to_u8(Peca::PeaoPreto) + to_u8(mov.peca_capturada));
+
+        colocar_peca(casa_captura, peca_capturada_reconstruida);
+    }
+
+    // 5. Restaura a chave Zobrist. Esta é a maneira mais simples e rápida de desfazer todas as atualizações de chave.
+    chave_zobrist = estado_antigo.chave_zobrist;
+}
+
 
 Tabuleiro::Tabuleiro() {
     limpar();
@@ -163,3 +481,16 @@ Casa Tabuleiro::get_casa_en_passant() const {
 Bitboard Tabuleiro::get_chave_zobrist() const {
     return chave_zobrist;
 }
+
+/**
+ * @brief Implementação de get_ocupadas. Retorna o bitboard de todas as peças.
+ */
+Bitboard Tabuleiro::get_ocupadas() const {
+    return todas_pecas_bb;
+}
+
+Casa Tabuleiro::get_casa_rei(Cor cor) const {
+    // Retorna a casa do primeiro (e único) bit no bitboard do rei.
+    return bit_para_casa(get_pecas(cor, TipoPeca::Rei));
+}
+
