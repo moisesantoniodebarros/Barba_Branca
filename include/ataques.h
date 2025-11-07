@@ -36,6 +36,8 @@ public:
      * @return Um bitboard com todas as casas que a dama ataca.
      */
     static Bitboard get_ataques_dama(Casa casa, Bitboard ocupadas);
+
+
 };
 
 #endif // ATAQUES_H

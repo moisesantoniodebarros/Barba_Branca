@@ -118,6 +118,8 @@ static u64 gerar_mascara_relevante(int sq, bool is_bishop) {
 // ============================================================================
 // O LOCALIZADOR DE MÁGICOS (ADAPTADO DO STOCKFISH)
 // ============================================================================
+
+/*
 static void init_magics_finder(bool is_bishop, Magic magics[], u64 table[]) {
     // Sementes para o gerador de números aleatórios, otimizadas para encontrar mágicos rapidamente.
     int seeds[] = { 8977, 44560, 54343, 38998, 5731, 95205, 104912, 17020 };
@@ -193,7 +195,7 @@ static void init_magics_finder(bool is_bishop, Magic magics[], u64 table[]) {
         }
     }
 }
-
+*/
 
 /*
 static void init_magics_finder(bool is_bishop, Magic magics[], u64 table[]) {
@@ -251,6 +253,67 @@ static void init_magics_finder(bool is_bishop, Magic magics[], u64 table[]) {
 }
 */
 
+static void init_magics_finder(bool is_bishop, Magic magics[], u64 table[]) {
+    // Sementes para o gerador de números aleatórios.
+    int seeds[] = { 8977, 44560, 54343, 38998, 5731, 95205, 104912, 17020 };
+
+    // --- INÍCIO DA CORREÇÃO: Alocação no Heap com std::vector ---
+    // Isto previne o erro de stack overflow em tempo de execução.
+    std::vector<u64> occupancy(4096);
+    std::vector<u64> reference(4096);
+    std::vector<int> epoch(4096, 0);
+    // --- FIM DA CORREÇÃO ---
+
+    static size_t table_offset = 0; // Usado para calcular o ponteiro para a tabela de ataques
+
+    for (int s = 0; s < 64; ++s) {
+        Magic& m = magics[s];
+        m.mask = gerar_mascara_relevante(s, is_bishop);
+
+        int pop_count = 0;
+        for (u64 bb = m.mask; bb; bb &= bb - 1) pop_count++;
+        m.shift = 64 - pop_count;
+
+        // Calcula o ponteiro para a sub-tabela desta casa
+        if (s == 0 && !is_bishop) table_offset = 0; // Zera para a torre
+        m.attacks = table + table_offset;
+
+        // PASSO 1: Gerar todas as combinações de bloqueadores e suas respostas corretas.
+        u64 b = 0;
+        int size = 0;
+        do {
+            occupancy[size] = b;
+            reference[size] = gerar_ataques_on_the_fly(s, b, is_bishop);
+            size++;
+            b = (b - m.mask) & m.mask;
+        } while (b);
+        table_offset += size;
+
+        PRNG rng(seeds[s / 8]);
+
+        // PASSO 2: Procurar um número mágico que funcione.
+        int attempts = 0;
+        for (int i = 0; i < size;) {
+            attempts++;
+            // Gera um candidato a mágico "esparso".
+            do { m.magic = rng.sparse_rand(); } while ([&] { u64 test = m.magic * m.mask; int pc = 0; for (; test; test &= test - 1)pc++; return pc < 6; }());
+
+            // Testa o candidato contra todas as combinações.
+            int cnt = attempts;
+            for (i = 0; i < size; ++i) {
+                size_t idx = (occupancy[i] * m.magic) >> m.shift;
+
+                if (epoch[idx] < cnt) {
+                    epoch[idx] = cnt;
+                    m.attacks[idx] = reference[i];
+                }
+                else if (m.attacks[idx] != reference[i]) {
+                    break; // Colisão! Este mágico é ruim. Tente outro.
+                }
+            }
+        }
+    }
+}
 // ============================================================================
 // A INTERFACE PÚBLICA DA CLASSE ATAQUES
 // ============================================================================
@@ -260,7 +323,7 @@ void Ataques::init() {
 
     auto t1 = std::chrono::high_resolution_clock::now();
     std::cout << "Inicializando tabelas de ataque (procurando magicos)..." << std::endl;
-
+    
     // Aloca a memória para as tabelas de ataque.
     // Os tamanhos são fixos e conhecidos da comunidade.
     g_bispo_attacks = new u64[5248];  // 0x1480
