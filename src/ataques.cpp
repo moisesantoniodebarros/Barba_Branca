@@ -1,26 +1,21 @@
-ï»¿#include "ataques.h"
+#include "ataques.h"
 #include <iostream>
 #include <vector>
-#include <cassert> // Para assert
+#include <cassert>
+#include <algorithm> // para std::max
+#include <cmath>     // para std::abs
+#include <chrono>    // Para medir o tempo de inicialização
+
+// Certifique-se de que "tipos.h" define u64
+// using u64 = std::uint64_t; // Se não estiver em tipos.h
 
 #if defined(_MSC_VER)
-#include <intrin.h> // Header para intrÃ­nsecas do MSVC
+#include <intrin.h>
 #endif
 
-// Usaremos 'u64' para ser explÃ­cito que estamos trabalhando com inteiros de 64 bits.
-using u64 = std::uint64_t;
-
-
-// ============================================================================
-// FUNÃ‡Ã•ES AUXILIARES GLOBAIS (PRIVADAS AO ARQUIVO)
-// ============================================================================
-
-/**
- * @brief Encontra o Ã­ndice do bit menos significativo (LSB - Least Significant Bit).
- * @return O Ã­ndice da casa (0-63) do primeiro bit "ligado".
- */
+// Sua função auxiliar lsb
 static inline int get_lsb_index(u64 bitboard) {
-    assert(bitboard != 0); // Garante que nÃ£o estamos passando um bitboard vazio.
+    assert(bitboard != 0);
 #if defined(_MSC_VER)
     unsigned long index;
     _BitScanForward64(&index, bitboard);
@@ -32,232 +27,268 @@ static inline int get_lsb_index(u64 bitboard) {
 
 
 // ============================================================================
-// CONSTANTES E VARIÃVEIS GLOBAIS ESTÃTICAS (PRIVADAS AO ARQUIVO)
+// ESTRUTURAS E DEPENDÊNCIAS PARA O LOCALIZADOR DE MÁGICOS (ADAPTADO DO STOCKFISH)
 // ============================================================================
 
-// --- Constantes para o BISPO ---
-static const u64 BISPO_MAGICS[64] = {
-    0x89a1121896040240ULL, 0x2004844802002010ULL, 0x2068080051921000ULL, 0x62880a0220200808ULL,
-    0x0040420040000000ULL, 0x00100822020200011ULL, 0x0c00444222012000aULL, 0x0028808801216001ULL,
-    0x0400492088408100ULL, 0x0201c401040c0084ULL, 0x00840800910a0010ULL, 0x000082080240060ULL,
-    0x2000840504006000ULL, 0x30010c4108405004ULL, 0x1008005410080802ULL, 0x8144042209100900ULL,
-    0x0208081020014400ULL, 0x004800201208ca00ULL, 0x00f18140408012008ULL, 0x1004002802102001ULL,
-    0x0841000820080811ULL, 0x0040200200a42008ULL, 0x0000800054042000ULL, 0x88010400410c9000ULL,
-    0x0520040470104290ULL, 0x1004040051500081ULL, 0x2002081833080021ULL, 0x000400c00c010142ULL,
-    0x941408200c002000ULL, 0x0658810000806011ULL, 0x0188071040440a00ULL, 0x4800404002011c00ULL,
-    0x0104442040404200ULL, 0x0511080202091021ULL, 0x0004022401120400ULL, 0x80c0040400080120ULL,
-    0x8040010040820802ULL, 0x0480810700020090ULL, 0x0102008e00040242ULL, 0x0809005202050100ULL,
-    0x8002024220104080ULL, 0x0431008804142000ULL, 0x0019001802081400ULL, 0x0200014208040080ULL,
-    0x3308082008200100ULL, 0x041010500040c020ULL, 0x4012020c04210308ULL, 0x208220a202004080ULL,
-    0x0111040120082000ULL, 0x6803040141280a00ULL, 0x2101004202410000ULL, 0x8200000041108022ULL,
-    0x000021082088000ULL,  0x0002410204010040ULL, 0x00040100400809000ULL, 0x0822088220820214ULL,
-    0x0040808090012004ULL, 0x000910224040218c9ULL, 0x000402814422015008ULL, 0x0090014004842410ULL,
-    0x0001000042304105ULL, 0x010008830412a00ULL,  0x2520081090008908ULL, 0x40102000a0a60140ULL,
+// Um gerador de números pseudoaleatórios simples, necessário para encontrar os mágicos.
+class PRNG {
+    u64 s;
+    u64 next() {
+        s = (s >> 12) ^ (s << 25) ^ (s >> 27);
+        return s * 2685821657736338717ULL;
+    }
+public:
+    PRNG(u64 seed) : s(seed) {}
+
+    // Gera um número "esparso", com poucos bits ligados, que tendem a ser melhores mágicos.
+    u64 sparse_rand() {
+        return next() & next() & next();
+    }
 };
 
-static const int BISPO_RELEVANTE_BITS[64] = {
-    6, 5, 5, 5, 5, 5, 5, 6,
-    5, 5, 5, 5, 5, 5, 5, 5,
-    5, 5, 7, 7, 7, 7, 5, 5,
-    5, 5, 7, 9, 9, 7, 5, 5,
-    5, 5, 7, 9, 9, 7, 5, 5,
-    5, 5, 7, 7, 7, 7, 5, 5,
-    5, 5, 5, 5, 5, 5, 5, 5,
-    6, 5, 5, 5, 5, 5, 5, 6,
+// A struct Magic do Stockfish, adaptada para o seu motor.
+// Agrupa todos os dados necessários para o lookup de uma casa.
+struct Magic {
+    u64 mask;
+    u64 magic;
+    u64* attacks;
+    unsigned shift;
 };
 
-// --- Constantes para a TORRE ---
-static const u64 TORRE_MAGICS[64] = {
-    0x00a8002c000108020ULL, 0x006c00049b0002001ULL, 0x00100200010090040ULL, 0x02480041000800801ULL,
-    0x00280028004000800ULL, 0x00900410008040022ULL, 0x00280020001001080ULL, 0x02880002041000080ULL,
-    0x0a000800080400034ULL, 0x0004808020004000ULL,  0x2290802004801000ULL, 0x00411000d00100020ULL,
-    0x00402800800040080ULL, 0x000b000401004208ULL,  0x2409000100040200ULL, 0x0001002100004082ULL,
-    0x00022878001e24000ULL, 0x1090810021004010ULL, 0x00801030040200012ULL, 0x00500808008001000ULL,
-    0x00a08018014000880ULL, 0x08000808004000200ULL, 0x00201008080010200ULL, 0x0801020000441091ULL,
-    0x0000800080204005ULL,  0x1040200040100048ULL, 0x000120200402082ULL,  0x0d14880480100080ULL,
-    0x00012040280080080ULL, 0x00100040080020080ULL, 0x09020010080800200ULL, 0x0813241200148449ULL,
-    0x0491604001800080ULL,  0x00100401000402001ULL, 0x04820010021001040ULL, 0x00400402202000812ULL,
-    0x00209009005000802ULL, 0x0810800601800400ULL,  0x04301083214000150ULL, 0x204026458e001401ULL,
-    0x00040204000808000ULL, 0x08001008040010020ULL, 0x08410820820420010ULL, 0x1003001000090020ULL,
-    0x00804040008008080ULL, 0x00012000810020004ULL, 0x01000100200040208ULL, 0x0430000a044020001ULL,
-    0x0280009023410300ULL,  0x000e0100040002240ULL, 0x0000200100401700ULL,  0x2244100408008080ULL,
-    0x00008000400801980ULL, 0x00002000810040200ULL, 0x8010100228810400ULL, 0x2000009044210200ULL,
-    0x4080008040102101ULL,  0x00040002080411d01ULL, 0x2005524060000901ULL, 0x00502001008400422ULL,
-    0x0489a000810200402ULL, 0x00001004400080a13ULL, 0x04000011008020084ULL, 0x00026002114058042ULL,
-};
+// Tabelas globais que serão preenchidas pelo localizador.
+static Magic BishopMagics[64];
+static Magic RookMagics[64];
 
-static const int TORRE_RELEVANTE_BITS[64] = {
-    12, 11, 11, 11, 11, 11, 11, 12,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    12, 11, 11, 11, 11, 11, 11, 12,
-};
-
-// --- Tabelas de Ataque e MÃ¡scaras ---
 static u64* g_bispo_attacks = nullptr;
-static u64 g_bispo_masks[64];
-static size_t g_bispo_table_indices[64];
-
 static u64* g_torre_attacks = nullptr;
-static u64 g_torre_masks[64];
-static size_t g_torre_table_indices[64];
-
 
 // ============================================================================
-// FUNÃ‡Ã•ES DE GERAÃ‡ÃƒO "ON-THE-FLY" (USADAS APENAS EM INIT)
+// FUNÇÕES HELPER PARA O LOCALIZADOR (ADAPTADAS DO STOCKFISH)
 // ============================================================================
 
-// --- FunÃ§Ãµes para o Bispo ---
-static u64 mask_bishop_attacks_on_the_fly(int sq) {
+static int distancia_chebyshev(int s1, int s2) {
+    const int f1 = s1 % 8, r1 = s1 / 8;
+    const int f2 = s2 % 8, r2 = s2 / 8;
+    return std::max(std::abs(f1 - f2), std::abs(r1 - r2));
+}
+
+// Gera ataques "on-the-fly". Esta é a "verdade" que usamos para preencher a tabela.
+static u64 gerar_ataques_on_the_fly(int sq, u64 occupied, bool is_bishop) {
     u64 attacks = 0ULL;
-    int r, f;
-    int tr = sq / 8;
-    int tf = sq % 8;
-    for (r = tr + 1, f = tf + 1; r <= 6 && f <= 6; r++, f++) attacks |= (1ULL << (r * 8 + f));
-    for (r = tr + 1, f = tf - 1; r <= 6 && f >= 1; r++, f--) attacks |= (1ULL << (r * 8 + f));
-    for (r = tr - 1, f = tf - 1; r >= 1 && f >= 1; r--, f--) attacks |= (1ULL << (r * 8 + f));
-    for (r = tr - 1, f = tf + 1; r >= 1 && f <= 6; r--, f++) attacks |= (1ULL << (r * 8 + f));
+    static const int bishop_dirs[] = { -9, -7, 7, 9 };
+    static const int rook_dirs[] = { -8, -1, 1, 8 };
+
+    const int* dirs = is_bishop ? bishop_dirs : rook_dirs;
+    const int num_dirs = 4;
+
+    for (int i = 0; i < num_dirs; ++i) {
+        int dir = dirs[i];
+        int s = sq;
+        while (true) {
+            s += dir;
+            int prev_sq = s - dir;
+            if (s < 0 || s > 63 || distancia_chebyshev(s, prev_sq) > 1) break;
+            attacks |= (1ULL << s);
+            if (occupied & (1ULL << s)) break;
+        }
+    }
     return attacks;
 }
 
-static u64 bishop_attacks_on_the_fly(int sq, u64 occupancy) {
+// Gera a máscara de bloqueadores relevantes. A "fechadura" do nosso sistema.
+static u64 gerar_mascara_relevante(int sq, bool is_bishop) {
     u64 attacks = 0ULL;
-    int r, f;
-    int tr = sq / 8;
-    int tf = sq % 8;
-    for (r = tr + 1, f = tf + 1; r <= 7 && f <= 7; r++, f++) { attacks |= (1ULL << (r * 8 + f)); if (occupancy & (1ULL << (r * 8 + f))) break; }
-    for (r = tr + 1, f = tf - 1; r <= 7 && f >= 0; r++, f--) { attacks |= (1ULL << (r * 8 + f)); if (occupancy & (1ULL << (r * 8 + f))) break; }
-    for (r = tr - 1, f = tf - 1; r >= 0 && f >= 0; r--, f--) { attacks |= (1ULL << (r * 8 + f)); if (occupancy & (1ULL << (r * 8 + f))) break; }
-    for (r = tr - 1, f = tf + 1; r >= 0 && f <= 7; r--, f++) { attacks |= (1ULL << (r * 8 + f)); if (occupancy & (1ULL << (r * 8 + f))) break; }
+    int r = sq / 8, f = sq % 8;
+
+    for (int i = r + 1; i < 7; ++i) attacks |= (1ULL << (i * 8 + f));
+    for (int i = r - 1; i > 0; --i) attacks |= (1ULL << (i * 8 + f));
+    for (int i = f + 1; i < 7; ++i) attacks |= (1ULL << (r * 8 + i));
+    for (int i = f - 1; i > 0; --i) attacks |= (1ULL << (r * 8 + i));
+
+    if (is_bishop) {
+        attacks = 0ULL;
+        for (int i = r + 1, j = f + 1; i < 7 && j < 7; ++i, ++j) attacks |= (1ULL << (i * 8 + j));
+        for (int i = r + 1, j = f - 1; i < 7 && j > 0; ++i, --j) attacks |= (1ULL << (i * 8 + j));
+        for (int i = r - 1, j = f + 1; i > 0 && j < 7; --i, ++j) attacks |= (1ULL << (i * 8 + j));
+        for (int i = r - 1, j = f - 1; i > 0 && j > 0; --i, --j) attacks |= (1ULL << (i * 8 + j));
+    }
     return attacks;
 }
-
-// --- FunÃ§Ãµes para a Torre ---
-static u64 mask_rook_attacks_on_the_fly(int sq) {
-    u64 attacks = 0ULL;
-    int r, f;
-    int tr = sq / 8;
-    int tf = sq % 8;
-    for (r = tr + 1; r <= 6; r++) attacks |= (1ULL << (r * 8 + tf));
-    for (r = tr - 1; r >= 1; r--) attacks |= (1ULL << (r * 8 + tf));
-    for (f = tf + 1; f <= 6; f++) attacks |= (1ULL << (tr * 8 + f));
-    for (f = tf - 1; f >= 1; f--) attacks |= (1ULL << (tr * 8 + f));
-    return attacks;
-}
-
-static u64 rook_attacks_on_the_fly(int sq, u64 occupancy) {
-    u64 attacks = 0ULL;
-    int r, f;
-    int tr = sq / 8;
-    int tf = sq % 8;
-    for (r = tr + 1; r <= 7; r++) { attacks |= (1ULL << (r * 8 + tf)); if (occupancy & (1ULL << (r * 8 + tf))) break; }
-    for (r = tr - 1; r >= 0; r--) { attacks |= (1ULL << (r * 8 + tf)); if (occupancy & (1ULL << (r * 8 + tf))) break; }
-    for (f = tf + 1; f <= 7; f++) { attacks |= (1ULL << (tr * 8 + f)); if (occupancy & (1ULL << (tr * 8 + f))) break; }
-    for (f = tf - 1; f >= 0; f--) { attacks |= (1ULL << (tr * 8 + f)); if (occupancy & (1ULL << (tr * 8 + f))) break; }
-    return attacks;
-}
-
 
 // ============================================================================
-// IMPLEMENTAÃ‡ÃƒO DA CLASSE ATAQUES
+// O LOCALIZADOR DE MÁGICOS (ADAPTADO DO STOCKFISH)
+// ============================================================================
+static void init_magics_finder(bool is_bishop, Magic magics[], u64 table[]) {
+    // Sementes para o gerador de números aleatórios, otimizadas para encontrar mágicos rapidamente.
+    int seeds[] = { 8977, 44560, 54343, 38998, 5731, 95205, 104912, 17020 };
+
+    // Agora os grandes arrays são alocados no heap via std::vector (não mais na pilha)
+    std::vector<u64> occupancy(4096);
+    std::vector<u64> reference(4096);
+    std::vector<int> epoch(4096, 0);
+
+    static size_t table_offset = 0;
+
+    for (int s = 0; s < 64; ++s) {
+        Magic& m = magics[s];
+        m.mask = gerar_mascara_relevante(s, is_bishop);
+
+        // Conta os bits 1 (popcount manual)
+        int pop_count = 0;
+        for (u64 bb = m.mask; bb; bb &= bb - 1)
+            pop_count++;
+
+        m.shift = 64 - pop_count;
+
+        // Define onde os ataques serão armazenados na tabela principal
+        m.attacks = (s == 0 && table_offset == 0)
+            ? table
+            : (magics[s - 1].attacks + (1ULL << (64 - magics[s - 1].shift)));
+
+        // PASSO 1: Gerar todas as combinações de bloqueadores e suas respostas corretas.
+        u64 b = 0;
+        int size = 0;
+        do {
+            occupancy[size] = b;
+            reference[size] = gerar_ataques_on_the_fly(s, b, is_bishop);
+            size++;
+            b = (b - m.mask) & m.mask;
+        } while (b);
+        table_offset += size;
+
+        PRNG rng(seeds[s / 8]);
+
+        // PASSO 2: Procurar um número mágico que funcione para todas as combinações.
+        int attempts = 0;
+        for (int i = 0; i < size;) {
+            attempts++;
+
+            // Gera um candidato a mágico até que tenha pelo menos 6 bits 1.
+            do {
+                m.magic = rng.sparse_rand();
+            } while ([&] {
+                u64 test = m.magic * m.mask;
+                int pc = 0;
+                while (test) {
+                    test &= test - 1;
+                    pc++;
+                }
+                return pc < 6;
+                }());
+
+            // Testa o candidato contra todas as combinações.
+            int cnt = attempts;
+            for (i = 0; i < size; ++i) {
+                size_t idx = (occupancy[i] * m.magic) >> m.shift;
+
+                if (epoch[idx] < cnt) {
+                    epoch[idx] = cnt;
+                    m.attacks[idx] = reference[i];
+                }
+                else if (m.attacks[idx] != reference[i]) {
+                    // Colisão! Este mágico é ruim. Tente outro.
+                    break;
+                }
+            }
+        }
+    }
+}
+
+
+/*
+static void init_magics_finder(bool is_bishop, Magic magics[], u64 table[]) {
+    // Sementes para o gerador de números aleatórios, otimizadas para encontrar mágicos rapidamente.
+    int seeds[] = { 8977, 44560, 54343, 38998, 5731, 95205, 104912, 17020 };
+
+    u64 occupancy[4096], reference[4096], b;
+    int epoch[4096] = {};
+    static size_t table_offset = 0;
+
+    for (int s = 0; s < 64; ++s) {
+        Magic& m = magics[s];
+        m.mask = gerar_mascara_relevante(s, is_bishop);
+        int pop_count = 0;
+        for (u64 bb = m.mask; bb; bb &= bb - 1) pop_count++; // popcount manual
+        m.shift = 64 - pop_count;
+
+        m.attacks = (s == 0 && table_offset == 0) ? table : (magics[s - 1].attacks + (1ULL << (64 - magics[s - 1].shift)));
+
+        // PASSO 1: Gerar todas as combinações de bloqueadores e suas respostas corretas.
+        b = 0;
+        int size = 0;
+        do {
+            occupancy[size] = b;
+            reference[size] = gerar_ataques_on_the_fly(s, b, is_bishop);
+            size++;
+            b = (b - m.mask) & m.mask;
+        } while (b);
+        table_offset += size;
+
+        PRNG rng(seeds[s / 8]);
+
+        // PASSO 2: Procurar um número mágico que funcione para todas as combinações.
+        int attempts = 0;
+        for (int i = 0; i < size;) {
+            attempts++;
+            // Gera um candidato a mágico.
+            do { m.magic = rng.sparse_rand(); } while ([&] { u64 test = m.magic * m.mask; int pc = 0; while (test) { test &= test - 1; pc++; } return pc < 6; }());
+
+            // Testa o candidato contra todas as combinações.
+            int cnt = attempts;
+            for (i = 0; i < size; ++i) {
+                size_t idx = (occupancy[i] * m.magic) >> m.shift;
+
+                if (epoch[idx] < cnt) {
+                    epoch[idx] = cnt;
+                    m.attacks[idx] = reference[i];
+                }
+                else if (m.attacks[idx] != reference[i]) {
+                    break; // Colisão! Este mágico é ruim. Tente outro.
+                }
+            }
+        }
+    }
+}
+*/
+
+// ============================================================================
+// A INTERFACE PÚBLICA DA CLASSE ATAQUES
 // ============================================================================
 
 void Ataques::init() {
-    if (g_bispo_attacks != nullptr && g_torre_attacks != nullptr) {
-        return;
-    }
+    if (g_bispo_attacks != nullptr && g_torre_attacks != nullptr) return;
 
-    std::cout << "Inicializando tabelas de ataque..." << std::endl;
+    auto t1 = std::chrono::high_resolution_clock::now();
+    std::cout << "Inicializando tabelas de ataque (procurando magicos)..." << std::endl;
 
-    // --- InicializaÃ§Ã£o do Bispo ---
-    size_t total_size_bispo = 0;
-    for (int sq = 0; sq < 64; ++sq) {
-        g_bispo_masks[sq] = mask_bishop_attacks_on_the_fly(sq);
-        g_bispo_table_indices[sq] = total_size_bispo;
-        total_size_bispo += (1ULL << BISPO_RELEVANTE_BITS[sq]);
-    }
-    g_bispo_attacks = new u64[total_size_bispo];
+    // Aloca a memória para as tabelas de ataque.
+    // Os tamanhos são fixos e conhecidos da comunidade.
+    g_bispo_attacks = new u64[5248];  // 0x1480
+    g_torre_attacks = new u64[102400]; // 0x19000
 
-    for (int sq = 0; sq < 64; ++sq) {
-        u64 mask = g_bispo_masks[sq];
-        int relevant_bits = BISPO_RELEVANTE_BITS[sq];
-        size_t num_permutations = (1ULL << relevant_bits);
+    // Encontra os mágicos e preenche as tabelas.
+    init_magics_finder(true, BishopMagics, g_bispo_attacks);
+    init_magics_finder(false, RookMagics, g_torre_attacks);
 
-        for (size_t i = 0; i < num_permutations; ++i) {
-            u64 occupancy = 0ULL;
-            u64 temp_mask = mask;
-            for (int bit_index = 0; bit_index < relevant_bits; ++bit_index) {
-                int lsb_sq = get_lsb_index(temp_mask);
-                temp_mask &= temp_mask - 1;
-                if (i & (1ULL << bit_index)) {
-                    occupancy |= (1ULL << lsb_sq);
-                }
-            }
-            int shift = 64 - relevant_bits;
-            size_t magic_index = (occupancy * BISPO_MAGICS[sq]) >> shift;
-            g_bispo_attacks[g_bispo_table_indices[sq] + magic_index] = bishop_attacks_on_the_fly(sq, occupancy);
-        }
-    }
-
-    // --- InicializaÃ§Ã£o da Torre ---
-    size_t total_size_torre = 0;
-    for (int sq = 0; sq < 64; ++sq) {
-        g_torre_masks[sq] = mask_rook_attacks_on_the_fly(sq);
-        g_torre_table_indices[sq] = total_size_torre;
-        total_size_torre += (1ULL << TORRE_RELEVANTE_BITS[sq]);
-    }
-    g_torre_attacks = new u64[total_size_torre];
-
-    for (int sq = 0; sq < 64; ++sq) {
-        u64 mask = g_torre_masks[sq];
-        int relevant_bits = TORRE_RELEVANTE_BITS[sq];
-        size_t num_permutations = (1ULL << relevant_bits);
-
-        for (size_t i = 0; i < num_permutations; ++i) {
-            u64 occupancy = 0ULL;
-            u64 temp_mask = mask;
-            for (int bit_index = 0; bit_index < relevant_bits; ++bit_index) {
-                int lsb_sq = get_lsb_index(temp_mask);
-                temp_mask &= temp_mask - 1;
-                if (i & (1ULL << bit_index)) {
-                    occupancy |= (1ULL << lsb_sq);
-                }
-            }
-            int shift = 64 - relevant_bits;
-            size_t magic_index = (occupancy * TORRE_MAGICS[sq]) >> shift;
-            g_torre_attacks[g_torre_table_indices[sq] + magic_index] = rook_attacks_on_the_fly(sq, occupancy);
-        }
-    }
-
-    std::cout << "Tabelas de ataque inicializadas com sucesso." << std::endl;
+    auto t2 = std::chrono::high_resolution_clock::now();
+    auto duracao_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
+    std::cout << "Tabelas de ataque inicializadas com sucesso em " << duracao_ms << " ms." << std::endl;
 }
 
 Bitboard Ataques::get_ataques_bispo(Casa casa, Bitboard ocupadas) {
-    if (g_bispo_attacks == nullptr) {
-        std::cerr << "ERRO: Ataques::init() nao foi chamado!" << std::endl;
-        return 0ULL;
-    }
     const int sq = to_u8(casa);
-    ocupadas &= g_bispo_masks[sq];
-    const int shift = 64 - BISPO_RELEVANTE_BITS[sq];
-    const size_t magic_index = (ocupadas * BISPO_MAGICS[sq]) >> shift;
-    return g_bispo_attacks[g_bispo_table_indices[sq] + magic_index];
+    const Magic& m = BishopMagics[sq];
+    ocupadas &= m.mask;
+    size_t magic_index = (ocupadas * m.magic) >> m.shift;
+    return m.attacks[magic_index];
 }
 
 Bitboard Ataques::get_ataques_torre(Casa casa, Bitboard ocupadas) {
-    if (g_torre_attacks == nullptr) {
-        std::cerr << "ERRO: Ataques::init() nao foi chamado!" << std::endl;
-        return 0ULL;
-    }
     const int sq = to_u8(casa);
-    ocupadas &= g_torre_masks[sq];
-    const int shift = 64 - TORRE_RELEVANTE_BITS[sq];
-    const size_t magic_index = (ocupadas * TORRE_MAGICS[sq]) >> shift;
-    return g_torre_attacks[g_torre_table_indices[sq] + magic_index];
+    const Magic& m = RookMagics[sq];
+    ocupadas &= m.mask;
+    size_t magic_index = (ocupadas * m.magic) >> m.shift;
+    return m.attacks[magic_index];
 }
 
 Bitboard Ataques::get_ataques_dama(Casa casa, Bitboard ocupadas) {

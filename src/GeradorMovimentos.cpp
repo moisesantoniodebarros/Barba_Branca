@@ -25,7 +25,9 @@ namespace {
   * @param[in] para A casa de destino do peão.
   * @param[in] peca_capturada O tipo da peça capturada, ou NUM_TIPOS se não for captura.
   */
-    void add_movimento_peao(ListaMovimentos& lista, Casa de, Casa para, TipoPeca peca_capturada) {
+    
+    //void add_movimento_peao(ListaMovimentos& lista, Casa de, Casa para, TipoPeca peca_capturada) {
+    void add_movimento_peao(ListaMovimentosPilha& lista, Casa de, Casa para, TipoPeca peca_capturada) {
         const u8 linha_para = to_u8(para) / 8;
         MovimentoFlag flag_captura = (peca_capturada != TipoPeca::NUM_TIPOS) ? MovimentoFlag::Captura : MovimentoFlag::Nenhum;
 
@@ -47,7 +49,7 @@ namespace {
  * @param[in] tab O estado atual do tabuleiro.
  * @param[in,out] lista A lista de movimentos a ser preenchida.
  */
-    inline void gerar_movimentos_peoes_brancas(const Tabuleiro& tab, ListaMovimentos& lista) {
+    inline void gerar_movimentos_peoes_brancas(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
         const Bitboard peoes = tab.get_pecas(Cor::Branco, TipoPeca::Peao);
         const Bitboard ocupadas = tab.get_pecas_por_cor(Cor::Branco) | tab.get_pecas_por_cor(Cor::Preto);
         const Bitboard rivais = tab.get_pecas_por_cor(Cor::Preto);
@@ -97,7 +99,7 @@ namespace {
  * @param[in] tab O estado atual do tabuleiro.
  * @param[in,out] lista A lista de movimentos a ser preenchida.
  */
-    inline void gerar_movimentos_peoes_pretas(const Tabuleiro& tab, ListaMovimentos& lista) {
+    inline void gerar_movimentos_peoes_pretas(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
         const Bitboard peoes = tab.get_pecas(Cor::Preto, TipoPeca::Peao);
         const Bitboard ocupadas = tab.get_pecas_por_cor(Cor::Branco) | tab.get_pecas_por_cor(Cor::Preto);
         const Bitboard rivais = tab.get_pecas_por_cor(Cor::Branco);
@@ -147,7 +149,7 @@ namespace {
      * @param[in] tab O estado atual do tabuleiro.
      * @param[in,out] lista A lista de movimentos a ser preenchida.
      */
-    inline void gerar_movimentos_peoes(const Tabuleiro& tab, ListaMovimentos& lista) {
+    inline void gerar_movimentos_peoes(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
         if (tab.get_lado_a_jogar() == Cor::Branco)
             gerar_movimentos_peoes_brancas(tab, lista);
         else
@@ -159,7 +161,7 @@ namespace {
      * @param[in] tab O estado atual do tabuleiro.
      * @param[in,out] lista A lista de movimentos a ser preenchida.
      */
-    inline void gerar_movimentos_cavaleiros(const Tabuleiro& tab, ListaMovimentos& lista) {
+    inline void gerar_movimentos_cavaleiros(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
         const Cor cor = tab.get_lado_a_jogar();
         const Bitboard cavaleiros = tab.get_pecas(cor, TipoPeca::Cavalo);
         const Bitboard pecas_amigas = tab.get_pecas_por_cor(cor);
@@ -189,7 +191,7 @@ namespace {
      * @param[in] tab O estado atual do tabuleiro.
      * @param[in,out] lista A lista de movimentos a ser preenchida.
      */
-    void gerar_movimentos_bispos(const Tabuleiro& tab, ListaMovimentos& lista) {
+    void gerar_movimentos_bispos(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
         const Cor cor = tab.get_lado_a_jogar();
         const Bitboard bispos = tab.get_pecas(cor, TipoPeca::Bispo);
         const Bitboard pecas_amigas = tab.get_pecas_por_cor(cor);
@@ -197,7 +199,11 @@ namespace {
 
         for (Bitboard b = bispos; b; pop_lsb(b)) {
             const Casa de = bit_para_casa(b);
-            Bitboard destinos = Ataques::get_ataques_bispo(de, ocupadas) & ~pecas_amigas;
+            //Bitboard destinos = Ataques::get_ataques_bispo(de, ocupadas) & ~pecas_amigas;
+            // --- INÍCIO DA CORREÇÃO ---
+            const Bitboard ocupadas_sem_o_bispo = ocupadas ^ (1ULL << to_u8(de));
+            Bitboard destinos = Ataques::get_ataques_bispo(de, ocupadas_sem_o_bispo) & ~pecas_amigas;
+            // --- FIM DA CORREÇÃO ---
             while (destinos) {
                 const Casa para = bit_para_casa(destinos);
 
@@ -219,7 +225,7 @@ namespace {
      * @param[in] tab O estado atual do tabuleiro.
      * @param[in,out] lista A lista de movimentos a ser preenchida.
      */
-    void gerar_movimentos_torres(const Tabuleiro& tab, ListaMovimentos& lista) {
+    void gerar_movimentos_torres(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
         const Cor cor = tab.get_lado_a_jogar();
         const Bitboard torres = tab.get_pecas(cor, TipoPeca::Torre);
         const Bitboard pecas_amigas = tab.get_pecas_por_cor(cor);
@@ -227,7 +233,11 @@ namespace {
 
         for (Bitboard b = torres; b; pop_lsb(b)) {
             const Casa de = bit_para_casa(b);
-            Bitboard destinos = Ataques::get_ataques_torre(de, ocupadas) & ~pecas_amigas;
+            // --- INÍCIO DA CORREÇÃO ---
+            const Bitboard ocupadas_sem_a_torre = ocupadas ^ (1ULL << to_u8(de));
+            Bitboard destinos = Ataques::get_ataques_torre(de, ocupadas_sem_a_torre) & ~pecas_amigas;
+            // --- FIM DA CORREÇÃO ---
+            //Bitboard destinos = Ataques::get_ataques_torre(de, ocupadas) & ~pecas_amigas;
             while (destinos) {
                 const Casa para = bit_para_casa(destinos);
 
@@ -249,7 +259,7 @@ namespace {
      * @param[in] tab O estado atual do tabuleiro.
      * @param[in,out] lista A lista de movimentos a ser preenchida.
      */
-    void gerar_movimentos_dama(const Tabuleiro& tab, ListaMovimentos& lista) {
+    void gerar_movimentos_dama(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
         const Cor cor = tab.get_lado_a_jogar();
         const Bitboard damas = tab.get_pecas(cor, TipoPeca::Dama);
         const Bitboard pecas_amigas = tab.get_pecas_por_cor(cor);
@@ -257,7 +267,11 @@ namespace {
 
         for (Bitboard d = damas; d; pop_lsb(d)) {
             const Casa de = bit_para_casa(d);
-            Bitboard destinos = Ataques::get_ataques_dama(de, ocupadas) & ~pecas_amigas;
+            // --- INÍCIO DA CORREÇÃO ---
+            const Bitboard ocupadas_sem_a_dama = ocupadas ^ (1ULL << to_u8(de));
+            Bitboard destinos = Ataques::get_ataques_dama(de, ocupadas_sem_a_dama) & ~pecas_amigas;
+            // --- FIM DA CORREÇÃO ---
+            //Bitboard destinos = Ataques::get_ataques_dama(de, ocupadas) & ~pecas_amigas;
             while (destinos) {
                 const Casa para = bit_para_casa(destinos);
 
@@ -281,7 +295,7 @@ namespace {
  * @param[in] tab O estado atual do tabuleiro.
  * @param[in,out] lista A lista de movimentos a ser preenchida.
  */
-    void gerar_movimentos_rei(const Tabuleiro& tab, ListaMovimentos& lista) {
+    void gerar_movimentos_rei(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
         const Cor cor = tab.get_lado_a_jogar();
         const Cor rival = (cor == Cor::Branco) ? Cor::Preto : Cor::Branco;
         const Bitboard pecas_amigas = tab.get_pecas_por_cor(cor);
@@ -358,7 +372,7 @@ namespace {
  * @param[out] lista A lista de movimentos que será preenchida com os movimentos gerados.
  *                   A lista é limpa no início desta função.
  */
-void GeradorMovimentos::gerar_movimentos(const Tabuleiro& tab, ListaMovimentos& lista) {
+void GeradorMovimentos::gerar_movimentos(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
     // Limpa a lista para garantir que ela não contenha movimentos de uma chamada anterior.
     lista.clear();
 

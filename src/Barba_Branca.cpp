@@ -22,6 +22,43 @@ int main() {
     return 0;
 }
 
+/*
+#include "UCI.h"
+#include "ataques.h"
+#include "Zobrist.h"
+#include <windows.h>
+#include <clocale>
+#include <iostream>
+
+int main() {
+    setlocale(LC_ALL, ".UTF8");
+    SetConsoleOutputCP(CP_UTF8);
+
+    // Inicializa os subsistemas
+    Zobrist::init();
+    Ataques::init();
+
+    // --- INÍCIO DO CÓDIGO DE TESTE AUTOMÁTICO ---
+
+    std::cout << "Iniciando teste de performance automatico..." << std::endl;
+
+    UCI uci_instance; // Cria uma instância da classe
+
+    // Simula o comando "position startpos"
+    std::stringstream position_ss("startpos");
+    uci_instance.uci_position(position_ss); // Chama o método diretamente
+
+    // Simula o comando "go perft 5"
+    std::stringstream go_ss("perft 5");
+    uci_instance.uci_go(go_ss); // Chama o método go, que por sua vez chamará perft_test
+
+    std::cout << "Teste concluido." << std::endl;
+
+    // --- FIM DO CÓDIGO DE TESTE ---
+
+    return 0;
+}
+*/
 
 
 

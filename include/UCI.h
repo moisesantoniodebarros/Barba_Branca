@@ -19,8 +19,23 @@
  */
 class UCI {
 public:
+    
+    // Declaração da nova função
+    Movimento parse_uci_move(const Tabuleiro& tab, const std::string& uci_move_str);
+
     /** @brief Inicia o loop principal do motor, que escuta por comandos UCI. */
     void loop();
+
+    /**
+     * @brief Processa o comando "position".
+     */
+    void uci_position(std::stringstream& ss);
+
+    /**
+     * @brief Processa o comando "go".
+     */
+    void uci_go(std::stringstream& ss);
+
 
 private:
     /**
@@ -30,7 +45,7 @@ private:
      *          executa uma lista de movimentos.
      * @param ss Um stringstream contendo os argumentos do comando.
      */
-    void uci_position(std::stringstream& ss);
+    //void uci_position(std::stringstream& ss);
 
     /**
      * @brief Processa o comando "go".
@@ -38,7 +53,7 @@ private:
      *          motor, isso apenas encontrará um movimento legal e o retornará.
      * @param ss Um stringstream contendo os argumentos do comando (ex: "depth").
      */
-    void uci_go(std::stringstream& ss);
+    //void uci_go(std::stringstream& ss);
 
     /**
      * @brief Função recursiva auxiliar para o teste Perft.

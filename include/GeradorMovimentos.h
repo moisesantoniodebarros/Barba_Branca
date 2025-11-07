@@ -12,7 +12,8 @@ namespace GeradorMovimentos {
 
     // A função pública principal.
     // Recebe um tabuleiro (const, pois não vamos modificá-lo) e preenche uma lista de movimentos.
-    void gerar_movimentos(const Tabuleiro& tab, ListaMovimentos& lista);
+    //void gerar_movimentos(const Tabuleiro& tab, ListaMovimentos& lista);
+    void gerar_movimentos(const Tabuleiro& tab, ListaMovimentosPilha& lista);
 
 }
 

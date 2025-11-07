@@ -1,4 +1,5 @@
 ﻿#include "Movimento.h"
+#include "GeradorMovimentos.h" // Necessário para gerar a lista de lances
 
 // Tabela de conversão para transformar um enum Casa em sua representação de string.
 // Isso é muito mais rápido do que calcular a string toda vez.
@@ -21,7 +22,7 @@ std::string Movimento::to_uci_string() const {
     std::string uci = std::string(casa_para_str[to_u8(de)]) + std::string(casa_para_str[to_u8(para)]);
 
     // Se for uma promoção, adiciona a letra da peça de promoção em minúscula
-    if (flag == MovimentoFlag::Promocao) {
+    if ((flag & MovimentoFlag::Promocao) != MovimentoFlag::Nenhum) {
         switch (peca_promocao) {
         case TipoPeca::Dama:   uci += 'q'; break;
         case TipoPeca::Torre:  uci += 'r'; break;
@@ -33,3 +34,4 @@ std::string Movimento::to_uci_string() const {
 
     return uci;
 }
+

@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 #include <cstdint> // Para uint8_t
+#include <cassert>
 
 /**
  * @brief Enumeração de flags para movimentos especiais, usando bitmasks.
@@ -92,6 +93,8 @@ struct Movimento {
     bool operator==(const Movimento& outro) const {
         return de == outro.de && para == outro.para && peca_promocao == outro.peca_promocao;
     }
+
+   
 };
 
 /**
@@ -100,5 +103,70 @@ struct Movimento {
  *          Ela cresce dinamicamente e gerencia a memória automaticamente.
  */
 using ListaMovimentos = std::vector<Movimento>;
+
+/**
+ * @struct ListaMovimentosPilha
+ * @brief Uma lista de movimentos de tamanho fixo para uso em loops de performance.
+ * @details Evita alocação de memória no heap, usando um array na pilha. É ideal
+ *          para a recursão da busca (perft, alfabeta).
+ */
+const int MAX_LANCES_POR_POSICAO = 256;
+struct ListaMovimentosPilha {
+    Movimento lances[MAX_LANCES_POR_POSICAO];
+    int contador = 0;
+
+    void clear() { contador = 0; }
+
+    void emplace_back(Casa de, Casa para, MovimentoFlag flag = MovimentoFlag::Nenhum,
+        TipoPeca promocao = TipoPeca::NUM_TIPOS, TipoPeca captura = TipoPeca::NUM_TIPOS) {
+        if (contador < MAX_LANCES_POR_POSICAO) {
+            lances[contador++] = Movimento(de, para, flag, promocao, captura);
+        }
+    }
+
+    // --- NOVAS FUNÇÕES ADICIONADAS ---
+
+    /**
+     * @brief Retorna o número de movimentos na lista.
+     * @return O número de movimentos.
+     */
+    int size() const {
+        return contador;
+    }
+
+    /**
+     * @brief Verifica se a lista está vazia.
+     * @return true se a lista não contém movimentos, false caso contrário.
+     */
+    bool empty() const {
+        return contador == 0;
+    }
+
+    const Movimento* begin() const {
+        return lances;
+    }
+
+    const Movimento* end() const {
+        return lances + contador;
+    }
+
+    /**
+     * @brief Permite o acesso a um elemento da lista usando o operador [].
+     * @param index O índice do movimento a ser acessado.
+     * @return Uma referência constante ao Movimento no índice especificado.
+     */
+    
+    const Movimento& operator[](int index) const {
+        // Adicionamos um 'assert' para depuração, para garantir que não acessemos
+        // um índice inválido. Ele não terá custo em modo Release.
+
+        assert(index >= 0 && index < contador);
+        return lances[index];
+    }
+    
+};
+
+
+
 
 #endif // MOVIMENTO_H

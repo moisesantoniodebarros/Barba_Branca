@@ -5,6 +5,9 @@
 
 #include "tipos.h"
 
+#include <cstdint>
+#include <array>
+
 // Usar um namespace anônimo garante que estas constantes não "vazem" para outros
 // arquivos, evitando conflitos. São visíveis apenas onde este header for incluído.
 namespace {
@@ -33,7 +36,73 @@ namespace {
         0x0044280000000000, 0x0088500000000000, 0x0010A00000000000, 0x0020400000000000
     };
 
+    // Namespace para encapsular as funções auxiliares e constantes de geração.
+    namespace GeradorConstexpr {
+
+        // Constantes para as colunas 'A' e 'H' para evitar o "wrap-around".
+        constexpr Bitboard FILE_A_BB = 0x0101010101010101ULL;
+        constexpr Bitboard FILE_H_BB = 0x8080808080808080ULL;
+
+        /**
+         * @brief Gera o bitboard de ataque para um rei em uma única casa.
+         * @details Esta função é o núcleo da lógica. Ela calcula todos os 8 movimentos
+         *          possíveis, aplicando máscaras para evitar o wrap-around das colunas.
+         *          Por ser `constexpr`, pode ser executada em tempo de compilação.
+         * @param sq A casa (0-63) onde o rei está.
+         * @return O bitboard com todas as casas que o rei ataca.
+         */
+        constexpr Bitboard gerar_ataques_rei_para_casa(int sq) {
+            Bitboard rei_bb = 1ULL << sq;
+            Bitboard ataques = 0ULL;
+
+            // Movimentos verticais e horizontais
+            ataques |= (rei_bb << 8); // Norte
+            ataques |= (rei_bb >> 8); // Sul
+
+            // Evita wrap-around: um rei na coluna H não pode mover para a direita.
+            if ((rei_bb & FILE_H_BB) == 0) {
+                ataques |= (rei_bb << 1);  // Leste
+                ataques |= (rei_bb << 9);  // Nordeste
+                ataques |= (rei_bb >> 7);  // Sudeste
+            }
+
+            // Evita wrap-around: um rei na coluna A não pode mover para a esquerda.
+            if ((rei_bb & FILE_A_BB) == 0) {
+                ataques |= (rei_bb >> 1);  // Oeste
+                ataques |= (rei_bb << 7);  // Noroeste
+                ataques |= (rei_bb >> 9);  // Sudoeste
+            }
+
+            return ataques;
+        }
+
+        /**
+         * @brief Gera a tabela de lookup completa com os ataques do rei para as 64 casas.
+         * @return Um std::array com os 64 bitboards de ataque do rei.
+         */
+        constexpr std::array<Bitboard, 64> gerar_tabela_ataques_rei() {
+            std::array<Bitboard, 64> tabela{}; // Inicializa com zeros
+            for (int i = 0; i < 64; ++i) {
+                tabela[i] = gerar_ataques_rei_para_casa(i);
+            }
+            return tabela;
+        }
+
+    } // fim do namespace GeradorConstexpr
+
+
+    // --- A Tabela de Lookup Final ---
+
+    /**
+     * @brief Tabela de ataques pré-calculada para o Rei.
+     * @details Este array contém, para cada casa do tabuleiro (índice 0-63), um bitboard
+     *          com todas as casas que um rei naquela casa atacaria. O `constexpr`
+     *          garante que toda a tabela seja gerada pelo compilador, sem custo em tempo de execução.
+     */
+    constexpr std::array<Bitboard, 64> ataques_rei_bb = GeradorConstexpr::gerar_tabela_ataques_rei();
+    
     /** @brief Tabela de ataques pré-calculada para o Rei.3838 */
+    /*
     constexpr Bitboard ataques_rei_bb[64] = {
         0x0000000000000203, 0x0000000000000507, 0x0000000000000A0E, 0x000000000000141C,
         0x0000000000003838, 0x0000000000005070, 0x000000000000A0E0, 0x00000000000040C0,
@@ -52,7 +121,7 @@ namespace {
         0x0203000000000000, 0x0507000000000000, 0x0A0E000000000000, 0x141C000000000000,
         0x2838000000000000, 0x5070000000000000, 0xA0E0000000000000, 0x40C0000000000000
     };
-
+    */
     /** @brief Tabela de ataques de peão (capturas diagonais). */
     constexpr Bitboard ataques_peao_bb[to_u8(Cor::NUM_CORES)][64] = {
         // BRANCO

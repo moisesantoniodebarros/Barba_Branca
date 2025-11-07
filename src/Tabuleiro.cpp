@@ -10,6 +10,27 @@
 #include <sstream>
 #include <cctype> // Para isdigit
 
+#include <iostream>
+
+#include <iomanip>  // Para std::setw
+
+
+// Imprime um bitboard no formato 8x8 para visualização.
+void print2_bitboard(Bitboard bb) {
+    std::cout << "\n";
+    for (int linha = 7; linha >= 0; --linha) {
+        std::cout << " " << (linha + 1) << " |";
+        for (int coluna = 0; coluna <= 7; ++coluna) {
+            Casa casa = static_cast<Casa>(linha * 8 + coluna);
+            Bitboard mascara = (1ULL << to_u8(casa));
+            std::cout << " " << ((bb & mascara) ? '1' : '.');
+        }
+        std::cout << std::endl;
+    }
+    std::cout << "   +----------------" << std::endl;
+    std::cout << "     a b c d e f g h" << std::endl << std::endl;
+}
+
 namespace {
     /**
      * @brief Converte um caractere ('P', 'n', 'k', etc.) para o enum Peca.
@@ -110,15 +131,20 @@ bool Tabuleiro::casa_esta_atacada(Casa casa, Cor cor_atacante) const {
 
     // Ataques de Peão
     Cor cor_rival = (cor_atacante == Cor::Branco) ? Cor::Preto : Cor::Branco;
-    if (ataques_peao_bb[to_u8(cor_rival)][to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Peao)) return true;
+    if (ataques_peao_bb[to_u8(cor_rival)][to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Peao)) {return true;}
 
     // Ataques de Cavalo e Rei
-    if (ataques_cavalo_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Cavalo)) return true;
-    if (ataques_rei_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Rei)) return true;
+    if (ataques_cavalo_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Cavalo)) {return true;}
+    if (ataques_rei_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Rei)) {return true;}    
 
     // Ataques Deslizantes (usando a classe Ataques)
-    if (Ataques::get_ataques_bispo(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Bispo) | get_pecas(cor_atacante, TipoPeca::Dama))) return true;
-    if (Ataques::get_ataques_torre(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Torre) | get_pecas(cor_atacante, TipoPeca::Dama))) return true;
+    if (Ataques::get_ataques_bispo(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Bispo) | get_pecas(cor_atacante, TipoPeca::Dama))) {
+        return true;
+    }
+    
+    if (Ataques::get_ataques_torre(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Torre) | get_pecas(cor_atacante, TipoPeca::Dama))) {
+        return true;
+    }
 
     return false;
 }
