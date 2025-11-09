@@ -3,36 +3,41 @@
 #ifndef BIT_UTILS_H
 #define BIT_UTILS_H
 
-#include "tipos.h"   // Para as definições de Bitboard e Casa
-#include <intrin.h> // Para os intrínsecos do compilador MSVC (_BitScanForward64)
+#include "tipos.h"
+#include <intrin.h>
 
 /**
  * @file bit_utils.h
  * @brief Contém funções utilitárias de baixo nível para manipulação de bitboards.
+ *        Otimizado com inlining forçado.
  */
 
- /**
-  * @brief Encontra o índice da primeira casa (LSB - Least Significant Bit) em um bitboard.
-  * @details Utiliza uma instrução de hardware intrínseca para máxima performance.
-  *          Assume que o bitboard de entrada não é zero.
-  * @param[in] b O bitboard a ser escaneado.
-  * @return A Casa (0-63) correspondente ao primeiro bit '1' encontrado.
+// --- MACRO DE OTIMIZAÇÃO PARA INLINING FORÇADO ---
+// Define FORCE_INLINE para __forceinline no compilador da Microsoft (MSVC)
+// ou para __attribute__((always_inline)) no GCC e Clang.
+#ifdef _MSC_VER
+    #define FORCE_INLINE __forceinline
+#else
+    #define FORCE_INLINE __attribute__((always_inline))
+#endif
+// --- FIM DA MACRO ---
+
+
+/**
+  * @brief Encontra o índice da primeira casa (LSB) em um bitboard.
   */
-inline Casa bit_para_casa(Bitboard b) {
+// APLICAÇÃO DA MACRO
+FORCE_INLINE Casa bit_para_casa(Bitboard b) {
     unsigned long index;
-    // _BitScanForward64 é uma função intrínseca do compilador da Microsoft
-    // que se traduz em uma instrução de hardware BSF (Bit Scan Forward).
     _BitScanForward64(&index, b);
     return static_cast<Casa>(index);
 }
 
 /**
  * @brief Remove (zera) o bit menos significativo (LSB) de um bitboard.
- * @details Usa o truque de `b &= b - 1`, que é uma das operações de bit mais eficientes
- *          para limpar o LSB.
- * @param[in,out] b A referência para o bitboard a ser modificado.
  */
-inline void pop_lsb(Bitboard& b) {
+// APLICAÇÃO DA MACRO
+FORCE_INLINE void pop_lsb(Bitboard& b) {
     b &= b - 1;
 }
 

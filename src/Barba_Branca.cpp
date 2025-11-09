@@ -3,8 +3,38 @@
 #include "UCI.h"
 #include "ataques.h"
 #include "Zobrist.h"
+#include "bit_tabl.h"
+
 #include <windows.h>
 #include <clocale>
+#include <iostream>
+
+// Imprime um bitboard no formato 8x8 para visualização.
+void print3_bitboard(Bitboard bb) {
+    std::cout << "\n";
+    for (int linha = 7; linha >= 0; --linha) {
+        std::cout << " " << (linha + 1) << " |";
+        for (int coluna = 0; coluna <= 7; ++coluna) {
+            Casa casa = static_cast<Casa>(linha * 8 + coluna);
+            Bitboard mascara = (1ULL << to_u8(casa));
+            std::cout << " " << ((bb & mascara) ? '1' : '.');
+        }
+        std::cout << std::endl;
+    }
+    std::cout << "   +----------------" << std::endl;
+    std::cout << "     a b c d e f g h" << std::endl << std::endl;
+}
+
+static const char* casa3_para_str[64] = {
+    "a1", "b1", "c1", "d1", "e1", "f1", "g1", "h1",
+    "a2", "b2", "c2", "d2", "e2", "f2", "g2", "h2",
+    "a3", "b3", "c3", "d3", "e3", "f3", "g3", "h3",
+    "a4", "b4", "c4", "d4", "e4", "f4", "g4", "h4",
+    "a5", "b5", "c5", "d5", "e5", "f5", "g5", "h5",
+    "a6", "b6", "c6", "d6", "e6", "f6", "g6", "h6",
+    "a7", "b7", "c7", "d7", "e7", "f7", "g7", "h7",
+    "a8", "b8", "c8", "d8", "e8", "f8", "g8", "h8"
+};
 
 int main() {
     // --- Configuração Inicial do Programa ---
@@ -14,13 +44,61 @@ int main() {
     // Inicializa os subsistemas do motor
     Zobrist::init();
     Ataques::init();
+    BitTabl::init();
 
     // --- Inicia o Motor ---
     UCI uci;
     uci.loop();
-
     return 0;
 }
+
+/*
+for (Casa de = Casa::A1; de <= Casa::H8; de = static_cast<Casa>(static_cast<int>(de) + 1)) {
+    //std::cout << casa3_para_str[static_cast<int>(casa)] << std::endl;
+    for (Casa para = Casa::A1; para <= Casa::H8; para = static_cast<Casa>(static_cast<int>(para) + 1)) {
+        Bitboard linha_entre = BitTabl::get_linha_entre(de, para);
+        if (de == Casa::C1 && para == Casa::B2) {
+            std::cout << "Linha entre " << casa3_para_str[static_cast<int>(de)] << " e " << casa3_para_str[static_cast<int>(para)] << ":" << std::endl;
+            print3_bitboard(linha_entre);
+        }
+        if (de == Casa::C1 && para == Casa::A3) {
+            std::cout << "Linha entre " << casa3_para_str[static_cast<int>(de)] << " e " << casa3_para_str[static_cast<int>(para)] << ":" << std::endl;
+            print3_bitboard(linha_entre);
+        }
+
+        if (de == Casa::D4 && para == Casa::E5) {
+            std::cout << "Linha entre " << casa3_para_str[static_cast<int>(de)] << " e " << casa3_para_str[static_cast<int>(para)] << ":" << std::endl;
+            print3_bitboard(linha_entre);
+        }
+
+        if (de == Casa::D4 && para == Casa::F6) {
+            std::cout << "Linha entre " << casa3_para_str[static_cast<int>(de)] << " e " << casa3_para_str[static_cast<int>(para)] << ":" << std::endl;
+            print3_bitboard(linha_entre);
+        }
+
+        if (de == Casa::D4 && para == Casa::C4) {
+            std::cout << "Linha entre " << casa3_para_str[static_cast<int>(de)] << " e " << casa3_para_str[static_cast<int>(para)] << ":" << std::endl;
+            print3_bitboard(linha_entre);
+        }
+
+        if (de == Casa::D4 && para == Casa::A4) {
+            std::cout << "Linha entre " << casa3_para_str[static_cast<int>(de)] << " e " << casa3_para_str[static_cast<int>(para)] << ":" << std::endl;
+            print3_bitboard(linha_entre);
+        }
+
+        if (de == Casa::C1 && para == Casa::C2) {
+            std::cout << "Linha entre " << casa3_para_str[static_cast<int>(de)] << " e " << casa3_para_str[static_cast<int>(para)] << ":" << std::endl;
+            print3_bitboard(linha_entre);
+        }
+
+        if (de == Casa::C1 && para == Casa::C3) {
+            std::cout << "Linha entre " << casa3_para_str[static_cast<int>(de)] << " e " << casa3_para_str[static_cast<int>(para)] << ":" << std::endl;
+            print3_bitboard(linha_entre);
+        }
+    }
+
+}
+*/
 
 /*
 #include "UCI.h"

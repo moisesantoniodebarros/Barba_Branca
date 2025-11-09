@@ -95,7 +95,8 @@ void UCI::uci_go(std::stringstream& ss) {
     if (token == "perft") {
         int depth;
         ss >> depth;
-        perft_test(depth); // Chama a função de teste
+        //perft_test(depth); // Chama a função de teste
+		perft_test_dividido(depth);// Chama a função de teste
         return;
     }
 
@@ -137,40 +138,20 @@ void UCI::uci_go(std::stringstream& ss) {
 
 uint64_t UCI::perft_recursivo(int depth) {
     if (depth == 0) {
-        return 1; // Nó folha
+        return 1;
     }
 
     uint64_t nodes = 0;
     ListaMovimentosPilha lista;
     GeradorMovimentos::gerar_movimentos(tabuleiro, lista);
 
-    const Cor cor_a_jogar = tabuleiro.get_lado_a_jogar();
-    const Cor cor_rival = (cor_a_jogar == Cor::Branco) ? Cor::Preto : Cor::Branco;
-
     for (const Movimento& mov : lista) {
-                
+        // Como o gerador agora é 100% legal, não precisamos mais do filtro.
+        // O caro bloco de verificação "if (!tabuleiro.casa_esta_atacada(...))" FOI REMOVIDO.
+
         EstadoTabuleiro estado_antigo = tabuleiro.fazer_movimento(mov);
-
-        // FILTRO DE LEGALIDADE CORRIGIDO:
-        // O rei que importa é o da cor que ACABOU de jogar.
-        // E precisamos da sua posição ATUAL, não a anterior!
-        const Peca peca_movida = tabuleiro.get_peca_em(mov.para); // Pega a peça na casa de destino
-        if (tipo_da_peca(peca_movida) == TipoPeca::Rei) {
-            // Se movemos o rei, a nova casa do rei é a casa 'para'
-            if (!tabuleiro.casa_esta_atacada(mov.para, cor_rival)) {
-                nodes += perft_recursivo(depth - 1);
-            }
-        }
-        else {
-            // Se movemos outra peça, a casa do rei não mudou.
-            const Casa casa_rei_atual = tabuleiro.get_casa_rei(cor_a_jogar);
-            if (!tabuleiro.casa_esta_atacada(casa_rei_atual, cor_rival)) {
-                nodes += perft_recursivo(depth - 1);
-            }
-        }
-
+        nodes += perft_recursivo(depth - 1);
         tabuleiro.desfazer_movimento(mov, estado_antigo);
-		
     }
 
     return nodes;
@@ -200,75 +181,39 @@ void UCI::perft_test(int depth) {
 
 void UCI::perft_test_dividido(int depth) {
     if (depth <= 0) return;
-        
+
     auto t1 = std::chrono::high_resolution_clock::now();
 
     ListaMovimentosPilha lista;
-    GeradorMovimentos::gerar_movimentos(tabuleiro, lista);   
+    GeradorMovimentos::gerar_movimentos(tabuleiro, lista);
 
     uint64_t total_nodes = 0;
-    const Cor cor_a_jogar = tabuleiro.get_lado_a_jogar();
-    const Cor cor_rival = (cor_a_jogar == Cor::Branco) ? Cor::Preto : Cor::Branco;
-
-    //print_bitboard(ocupadas);
-    //print_bitboard(Ataques::get_ataques_bispo(casa, ocupadas));
 
     std::cout << "Perft dividido para profundidade " << depth << ":\n";
 
     for (const Movimento& mov : lista) {
-                
-        EstadoTabuleiro estado_antigo = tabuleiro.fazer_movimento(mov);  
+        // Assim como na função recursiva, o filtro de legalidade é removido daqui.
+        // Cada movimento na lista é garantidamente legal.
 
-        // Verificação de legalidade
-        //const Casa casa_rei = tabuleiro.get_casa_rei(cor_a_jogar);
-        uint64_t nodes_para_mov = 0;
+        EstadoTabuleiro estado_antigo = tabuleiro.fazer_movimento(mov);
 
-        // FILTRO DE LEGALIDADE CORRIGIDO:
-        // O rei que importa é o da cor que ACABOU de jogar.
-        // E precisamos da sua posição ATUAL, não a anterior!
-        const Peca peca_movida = tabuleiro.get_peca_em(mov.para); // Pega a peça na casa de destino
-        if (tipo_da_peca(peca_movida) == TipoPeca::Rei) {
-            // Se movemos o rei, a nova casa do rei é a casa 'para'            
-            if (!tabuleiro.casa_esta_atacada(mov.para, cor_rival)) {
-                if (depth == 1) {
-                    nodes_para_mov = 1;
-                }
-                else {
-                    nodes_para_mov = perft_recursivo(depth - 1);
-                }
-            }
-        }
-        else {
-            // Se movemos outra peça, a casa do rei não mudou.
-            
-            const Casa casa_rei_atual = tabuleiro.get_casa_rei(cor_a_jogar);
-               if (!tabuleiro.casa_esta_atacada(casa_rei_atual, cor_rival)) {
-                if (depth == 1) {
-                    nodes_para_mov = 1;
-                }
-                else {
-                    nodes_para_mov = perft_recursivo(depth - 1);
-                }
-            }
-        }
-         
+        uint64_t nodes_para_mov = (depth == 1) ? 1 : perft_recursivo(depth - 1);
 
         tabuleiro.desfazer_movimento(mov, estado_antigo);
 
-        std::cout << mov.to_uci_string() << ": " << nodes_para_mov << std::endl;		
+        std::cout << mov.to_uci_string() << ": " << nodes_para_mov << std::endl;
         total_nodes += nodes_para_mov;
-    }    
+    }
     std::cout << "Total: " << total_nodes << std::endl;
 
     auto t2 = std::chrono::high_resolution_clock::now();
-
     auto duracao_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
     double duracao_s = duracao_ms / 1000.0;
     uint64_t nps = (duracao_ms > 0) ? (total_nodes * 1000 / duracao_ms) : 0;
 
-    std::cout << "Perft(" << depth << ") = " << total_nodes << " nos" << std::endl;
+    std::cout << "\nPerft(" << depth << ") = " << total_nodes << " nos" << std::endl;
     std::cout << "Tempo: " << duracao_s << " s" << std::endl;
-    std::cout << "Nos por segundo: " << nps << std::endl;
+    std::cout << "Nos por segundo (NPS): " << nps << std::endl;
 }
 
 void UCI::perft_test_comparacao(int depth) {

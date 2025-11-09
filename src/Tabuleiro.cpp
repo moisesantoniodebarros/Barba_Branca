@@ -126,27 +126,59 @@ void Tabuleiro::mover_peca(Casa de, Casa para) {
  * @param cor_atacante A cor das peças que podem estar atacando.
  * @return true se a casa estiver sob ataque, false caso contrário.
  */
+ // Função de conveniência
 bool Tabuleiro::casa_esta_atacada(Casa casa, Cor cor_atacante) const {
-    const Bitboard ocupadas = get_ocupadas();
+    return casa_esta_atacada(casa, cor_atacante, get_ocupadas());
+}
 
-    // Ataques de Peão
-    Cor cor_rival = (cor_atacante == Cor::Branco) ? Cor::Preto : Cor::Branco;
-    if (ataques_peao_bb[to_u8(cor_rival)][to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Peao)) {return true;}
+// Função MESTRE com ocupação customizada (lógica corrigida)
+bool Tabuleiro::casa_esta_atacada(Casa casa, Cor cor_atacante, Bitboard ocupadas) const {
+    // A cor do defensor é o oposto da cor do atacante.
+    Cor cor_defensora = (cor_atacante == Cor::Branco) ? Cor::Preto : Cor::Branco;
 
-    // Ataques de Cavalo e Rei
-    if (ataques_cavalo_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Cavalo)) {return true;}
-    if (ataques_rei_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Rei)) {return true;}    
+    // Ataques de Peão (CORREÇÃO APLICADA: usa a cor do defensor para indexar)
+    if (ataques_peao_bb[to_u8(cor_defensora)][to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Peao)) {
+        return true;
+    }
 
-    // Ataques Deslizantes (usando a classe Ataques)
+    // Ataques de Cavalo e Rei (independentes de ocupação)
+    if (ataques_cavalo_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Cavalo)) return true;
+    if (ataques_rei_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Rei)) return true;
+
+    // Ataques Deslizantes (usam a ocupação fornecida)
     if (Ataques::get_ataques_bispo(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Bispo) | get_pecas(cor_atacante, TipoPeca::Dama))) {
         return true;
     }
-    
     if (Ataques::get_ataques_torre(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Torre) | get_pecas(cor_atacante, TipoPeca::Dama))) {
         return true;
     }
 
     return false;
+}
+
+/**
+ * @brief (NOVA FUNÇÃO) Obtém um bitboard com todas as peças que atacam uma determinada casa.
+ * @param casa A casa alvo da verificação.
+ * @param cor_atacante A cor do lado que pode estar atacando.
+ * @return Um bitboard com a posição de todas as peças de `cor_atacante` que atacam a `casa`.
+ */
+Bitboard Tabuleiro::get_atacantes_de(Casa casa, Cor cor_atacante) const {
+    Bitboard atacantes = 0ULL;
+    const Bitboard ocupadas = get_ocupadas();
+    const Cor cor_defensora = (cor_atacante == Cor::Branco) ? Cor::Preto : Cor::Branco;
+
+    // Ataques de Peão (inverso do que a gente pensa: de qual casa um peão ataca para chegar aqui?)
+    atacantes |= ataques_peao_bb[to_u8(cor_defensora)][to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Peao);
+
+    // Ataques de Cavalo e Rei
+    atacantes |= ataques_cavalo_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Cavalo);
+    atacantes |= ataques_rei_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Rei);
+
+    // Ataques Deslizantes (usando a classe Ataques e combinando os tipos de peça corretos)
+    atacantes |= Ataques::get_ataques_bispo(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Bispo) | get_pecas(cor_atacante, TipoPeca::Dama));
+    atacantes |= Ataques::get_ataques_torre(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Torre) | get_pecas(cor_atacante, TipoPeca::Dama));
+
+    return atacantes;
 }
 
 // =========================================================

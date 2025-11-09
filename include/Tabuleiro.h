@@ -101,7 +101,32 @@ public:
      * @param cor_atacante A cor das peças que podem estar atacando.
      * @return true se a casa estiver sob ataque, false caso contrário.
      */ 
+
+     /**
+      * @brief (SOBRECARGA) Verifica se uma casa está sendo atacada na posição ATUAL.
+      * @details Esta é uma função de conveniência que chama a versão principal
+      *          com a ocupação atual do tabuleiro.
+      */
     bool casa_esta_atacada(Casa casa, Cor cor_atacante) const;
+
+    /**
+     * @brief (FUNÇÃO MESTRE) Verifica se uma casa está atacada, dada uma OCUPAÇÃO específica.
+     * @details Essencial para simular movimentos, como os do rei, para detectar
+     *          xeques descobertos sem fazer/desfazer um movimento completo.
+     * @param casa A casa a ser verificada.
+     * @param cor_atacante A cor das peças que podem estar atacando.
+     * @param ocupadas O bitboard de ocupação a ser usado para calcular ataques de peças deslizantes.
+     * @return true se a casa estiver sob ataque, false caso contrário.
+     */
+    bool casa_esta_atacada(Casa casa, Cor cor_atacante, Bitboard ocupadas) const;
+
+    /** @brief Obtém um bitboard com todas as peças que atacam uma determinada casa.
+     * @param casa A casa a ser verificada.
+     * @param cor_atacante A cor das peças que podem estar atacando.
+     * @return Um bitboard contendo a posição de todas as peças de `cor_atacante` que atacam `casa`.
+     */
+    Bitboard get_atacantes_de(Casa casa, Cor cor_atacante) const;
+
 
 
 private:
