@@ -127,6 +127,16 @@ public:
      */
     Bitboard get_atacantes_de(Casa casa, Cor cor_atacante) const;
 
+    /**
+     * @brief (SOBRECARGA) Obtém um bitboard com todas as peças que atacam uma determinada casa, dada uma OCUPAÇÃO específica.
+     * @details Essencial para funções como SEE, que simulam capturas sem fazer/desfazer movimentos.
+     * @param casa A casa a ser verificada.
+     * @param cor_atacante A cor das peças que podem estar atacando.
+     * @param ocupadas O bitboard de ocupação a ser usado para calcular ataques de peças deslizantes.
+     * @return Um bitboard contendo a posição de todas as peças de `cor_atacante` que atacam `casa`.
+     */
+    Bitboard get_atacantes_de(Casa casa, Cor cor_atacante, Bitboard ocupadas) const;
+
 
 
 private:

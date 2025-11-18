@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+	<ItemDefinitionGroup>
+		<ClCompile>
+			<WarningLevel>Level4</WarningLevel>
+			<Optimization>Disabled</Optimization>
+			<BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+			<DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+			<RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+			<PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+			<ConformanceMode>true</ConformanceMode>
+			<LanguageStandard>stdcpp17</LanguageStandard>
+			<FloatingPointModel>Precise</FloatingPointModel>
+			<InlineFunctionExpansion>Default</InlineFunctionExpansion>
+			<BufferSecurityCheck>true</BufferSecurityCheck>
+			<SDLCheck>true</SDLCheck>
+		</ClCompile>
+
+		<Link>
+			<GenerateDebugInformation>true</GenerateDebugInformation>
+			<SubSystem>Console</SubSystem>
+			<OptimizeReferences>false</OptimizeReferences>
+			<EnableCOMDATFolding>false</EnableCOMDATFolding>
+		</Link>
+	</ItemDefinitionGroup>
+</Project>
+

@@ -162,6 +162,7 @@ bool Tabuleiro::casa_esta_atacada(Casa casa, Cor cor_atacante, Bitboard ocupadas
  * @param cor_atacante A cor do lado que pode estar atacando.
  * @return Um bitboard com a posição de todas as peças de `cor_atacante` que atacam a `casa`.
  */
+/*
 Bitboard Tabuleiro::get_atacantes_de(Casa casa, Cor cor_atacante) const {
     Bitboard atacantes = 0ULL;
     const Bitboard ocupadas = get_ocupadas();
@@ -179,6 +180,32 @@ Bitboard Tabuleiro::get_atacantes_de(Casa casa, Cor cor_atacante) const {
     atacantes |= Ataques::get_ataques_torre(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Torre) | get_pecas(cor_atacante, TipoPeca::Dama));
 
     return atacantes;
+}
+*/
+/**
+ * @brief (Implementação da SOBRECARGA) Obtém atacantes para uma ocupação customizada.
+ */
+Bitboard Tabuleiro::get_atacantes_de(Casa casa, Cor cor_atacante, Bitboard ocupadas) const {
+    Bitboard atacantes = 0ULL;
+    const Cor cor_defensora = (cor_atacante == Cor::Branco) ? Cor::Preto : Cor::Branco;
+
+    // Ataques de Peão
+    atacantes |= ataques_peao_bb[to_u8(cor_defensora)][to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Peao);
+
+    // Ataques de Cavalo e Rei (não dependem da ocupação)
+    atacantes |= ataques_cavalo_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Cavalo);
+    atacantes |= ataques_rei_bb[to_u8(casa)] & get_pecas(cor_atacante, TipoPeca::Rei);
+
+    // Ataques Deslizantes (USAM A OCUPAÇÃO FORNECIDA)
+    atacantes |= Ataques::get_ataques_bispo(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Bispo) | get_pecas(cor_atacante, TipoPeca::Dama));
+    atacantes |= Ataques::get_ataques_torre(casa, ocupadas) & (get_pecas(cor_atacante, TipoPeca::Torre) | get_pecas(cor_atacante, TipoPeca::Dama));
+
+    return atacantes;
+}
+
+// Sua implementação original de get_atacantes_de agora pode chamar a nova para evitar duplicação de código.
+Bitboard Tabuleiro::get_atacantes_de(Casa casa, Cor cor_atacante) const {
+    return get_atacantes_de(casa, cor_atacante, get_ocupadas());
 }
 
 // =========================================================

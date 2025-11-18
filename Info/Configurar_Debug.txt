@@ -1,0 +1,105 @@
+﻿beleza! vamos deixar o Debug redondinho no VS 2022 e acabar com o conflito /ZI × /GL.
+
+Passo a passo no Visual Studio 2022
+
+Selecione a configuração Debug (x64)
+
+Na barra superior, à esquerda do botão ▶ Run, troque:
+
+Solution Configurations: Debug
+
+Solution Platforms: x64 (ou a que você usa)
+
+Abra as propriedades do projeto
+
+Solution Explorer → clique com o botão direito no projeto Barba_Branca → Properties.
+
+Confirme que você está editando Debug | x64
+
+No topo da janela de propriedades:
+
+Configuration: Debug
+
+Platform: x64
+
+(importantíssimo; cada combinação tem suas próprias flags)
+
+Desligue o /GL (Whole Program Optimization)
+
+Vá em Configuration Properties → C/C++ → Optimization
+
+Opção Whole Program Optimization = No
+(isso desativa o /GL no compilador para Debug)
+
+Escolha o formato de informação de depuração
+
+Vá em Configuration Properties → C/C++ → General
+
+Debug Information Format:
+
+Se quiser Edit and Continue: Program Database for Edit And Continue (/ZI)
+
+Se não precisa de Edit and Continue: Program Database (/Zi)
+
+(Qualquer um funciona; o problema era coexistir /ZI com /GL)
+
+Garanta que o Linker não força LTCG
+
+Vá em Configuration Properties → Linker → Optimization
+
+Link Time Code Generation = Default (ou Use Link Time Code Generation: No)
+(isso evita /LTCG no link, que depende de /GL)
+
+Outras opções de Debug recomendadas
+
+Configuration Properties → C/C++ → Optimization
+
+Optimization = Disabled (/Od)
+
+Configuration Properties → C/C++ → Code Generation
+
+Runtime Library = Multi-threaded Debug DLL (/MDd)
+
+Configuration Properties → C/C++ → Preprocessor
+
+Preprocessor Definitions inclui _DEBUG
+
+Verifique a linha de comando efetiva
+
+Em cada página (C/C++ e Linker), clique em Command Line (lado esquerdo, última opção)
+
+Confira que NÃO aparece /GL para Debug.
+
+Confira que aparece /Zi ou /ZI (o que você escolheu).
+
+Clean e Rebuild
+
+Menu Build → Clean Solution
+
+Menu Build → Rebuild Solution
+
+Se ver LNK4042 (objeto duplicado)
+
+No Solution Explorer, em Source Files, verifique se não há dois Busca.cpp (ou um duplicado em outra pasta).
+
+Se houver, remova o duplicado do projeto (Remove → não precisa deletar do disco).
+
+Refaça Clean + Rebuild.
+
+Checklist rápido para Debug
+
+ Configuração ativa: Debug | x64
+
+ C/C++ → Optimization → Whole Program Optimization = No (sem /GL)
+
+ C/C++ → General → /Zi ou /ZI
+
+ Linker → Optimization → Link Time Code Generation = No/Default (sem /LTCG)
+
+ C/C++ → Optimization → Optimization = Disabled (/Od)
+
+ C/C++ → Code Generation → /MDd
+
+ Sem arquivos .cpp duplicados no projeto
+
+ Clean + Rebuild concluído

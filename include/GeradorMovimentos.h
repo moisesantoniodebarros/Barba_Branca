@@ -15,6 +15,8 @@ namespace GeradorMovimentos {
     //void gerar_movimentos(const Tabuleiro& tab, ListaMovimentos& lista);
     void gerar_movimentos(const Tabuleiro& tab, ListaMovimentosPilha& lista);
 
+    void gerar_capturas(const Tabuleiro& tab, ListaMovimentosPilha& lista);
+
 }
 
 #endif // GERADOR_MOVIMENTOS_H

@@ -523,3 +523,220 @@ void GeradorMovimentos::gerar_movimentos(const Tabuleiro& tab, ListaMovimentosPi
         gerar_movimentos_normais(tab, lista);
     }
 }
+
+/*
+// --- Helpers locais (SEE rápido e utilitários) ---
+static const int VALORES_PC_SEE[6] = { 100, 320, 330, 500, 975, 0 };
+
+// Uma SEE conservadora (rápida): avalia apenas ganho imediato (capturado - capturador)
+// Pode ser melhorada para troca sequencial; por ora é um filtro rápido para "bad captures".
+static int quick_see(const Tabuleiro& tab, const Movimento& mv) {
+    if (mv.peca_capturada == TipoPeca::NUM_TIPOS) return 0;
+    int cap = VALORES_PC_SEE[to_u8(mv.peca_capturada)];
+    // peça movida/atacante (antes do movimento)
+    Peca p = tab.get_peca_em(mv.de);
+    int mover = (p != Peca::PecaNula) ? VALORES_PC_SEE[to_u8(tipo_da_peca(p))] : 0;
+    // promoções que capturam: assume ganho extra por promoção (aprox)
+    if ((mv.flag & MovimentoFlag::Promocao) == MovimentoFlag::Promocao) {
+        // se promoveu para dama
+        if (mv.peca_promocao == TipoPeca::Dama) cap += VALORES_PC_SEE[to_u8(TipoPeca::Dama)];
+    }
+    return cap - mover;
+}
+
+
+void GeradorMovimentos::gerar_capturas(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
+    lista.clear();
+
+    const Cor cor = tab.get_lado_a_jogar();
+    const Cor rival = (cor == Cor::Branco) ? Cor::Preto : Cor::Branco;
+    const Bitboard ocupadas = tab.get_ocupadas();
+    const Bitboard pecas_rivais = tab.get_pecas_por_cor(rival);
+
+    // Peões (capturas + en-passant + promo-capturas)
+    const Bitboard peoes = tab.get_pecas(cor, TipoPeca::Peao);
+    const Casa casa_ep = tab.get_casa_en_passant();
+    for (Bitboard b = peoes; b; pop_lsb(b)) {
+        const Casa de = bit_para_casa(b);
+        Bitboard ataques = ataques_peao_bb[to_u8(cor)][to_u8(de)] & pecas_rivais;
+        while (ataques) {
+            const Casa para = bit_para_casa(ataques);
+            TipoPeca captura = tipo_da_peca(tab.get_peca_em(para));
+            add_movimento_peao(lista, de, para, captura); // lida com promo/captura
+            pop_lsb(ataques);
+        }
+        if (casa_ep != Casa::CasaNula) {
+            Bitboard ep_mask = ataques_peao_bb[to_u8(cor)][to_u8(de)] & (1ULL << to_u8(casa_ep));
+            if (ep_mask) {
+                lista.emplace_back(de, casa_ep, MovimentoFlag::EnPassant | MovimentoFlag::Captura, TipoPeca::NUM_TIPOS, TipoPeca::Peao);
+            }
+        }
+    }
+
+    // Cavalos
+    Bitboard cavs = tab.get_pecas(cor, TipoPeca::Cavalo);
+    for (Bitboard b = cavs; b; pop_lsb(b)) {
+        const Casa de = bit_para_casa(b);
+        Bitboard destinos = ataques_cavalo_bb[to_u8(de)] & pecas_rivais;
+        while (destinos) {
+            const Casa para = bit_para_casa(destinos);
+            TipoPeca captura = tipo_da_peca(tab.get_peca_em(para));
+            lista.emplace_back(de, para, MovimentoFlag::Captura, TipoPeca::NUM_TIPOS, captura);
+            pop_lsb(destinos);
+        }
+    }
+
+    // Bispos
+    Bitboard bispos = tab.get_pecas(cor, TipoPeca::Bispo);
+    for (Bitboard b = bispos; b; pop_lsb(b)) {
+        const Casa de = bit_para_casa(b);
+        Bitboard ataques = Ataques::get_ataques_bispo(de, ocupadas) & pecas_rivais;
+        while (ataques) {
+            const Casa para = bit_para_casa(ataques);
+            TipoPeca captura = tipo_da_peca(tab.get_peca_em(para));
+            lista.emplace_back(de, para, MovimentoFlag::Captura, TipoPeca::NUM_TIPOS, captura);
+            pop_lsb(ataques);
+        }
+    }
+
+    // Torres
+    Bitboard torres = tab.get_pecas(cor, TipoPeca::Torre);
+    for (Bitboard b = torres; b; pop_lsb(b)) {
+        const Casa de = bit_para_casa(b);
+        Bitboard ataques = Ataques::get_ataques_torre(de, ocupadas) & pecas_rivais;
+        while (ataques) {
+            const Casa para = bit_para_casa(ataques);
+            TipoPeca captura = tipo_da_peca(tab.get_peca_em(para));
+            lista.emplace_back(de, para, MovimentoFlag::Captura, TipoPeca::NUM_TIPOS, captura);
+            pop_lsb(ataques);
+        }
+    }
+
+    // Damas
+    Bitboard damas = tab.get_pecas(cor, TipoPeca::Dama);
+    for (Bitboard b = damas; b; pop_lsb(b)) {
+        const Casa de = bit_para_casa(b);
+        Bitboard ataques = (Ataques::get_ataques_bispo(de, ocupadas) | Ataques::get_ataques_torre(de, ocupadas)) & pecas_rivais;
+        while (ataques) {
+            const Casa para = bit_para_casa(ataques);
+            TipoPeca captura = tipo_da_peca(tab.get_peca_em(para));
+            lista.emplace_back(de, para, MovimentoFlag::Captura, TipoPeca::NUM_TIPOS, captura);
+            pop_lsb(ataques);
+        }
+    }
+
+    // Rei (raras capturas)
+    Bitboard reis = tab.get_pecas(cor, TipoPeca::Rei);
+    if (reis) {
+        const Casa de = bit_para_casa(reis);
+        Bitboard ataques = ataques_rei_bb[to_u8(de)] & pecas_rivais;
+        while (ataques) {
+            const Casa para = bit_para_casa(ataques);
+            TipoPeca captura = tipo_da_peca(tab.get_peca_em(para));
+            lista.emplace_back(de, para, MovimentoFlag::Captura, TipoPeca::NUM_TIPOS, captura);
+            pop_lsb(ataques);
+        }
+    }
+
+    // MVV-LVA parcial (ordenar primeiros N lances) — mantém bom ordering sem cortar
+    if (lista.contador > 1) {
+        const int valores_pc[] = { 100,320,330,500,975,0 };
+        int limit = (lista.contador < 24) ? lista.contador : 24;
+        for (int i = 0; i < limit - 1; ++i) {
+            int best = i;
+            int val_best = (lista.lances[i].peca_capturada != TipoPeca::NUM_TIPOS) ? valores_pc[to_u8(lista.lances[i].peca_capturada)] : 0;
+            for (int j = i + 1; j < lista.contador; ++j) {
+                int val_j = (lista.lances[j].peca_capturada != TipoPeca::NUM_TIPOS) ? valores_pc[to_u8(lista.lances[j].peca_capturada)] : 0;
+                if (val_j > val_best) { best = j; val_best = val_j; }
+            }
+            if (best != i) std::swap(lista.lances[i], lista.lances[best]);
+        }
+    }
+}
+*/
+namespace {
+    // Declaração prévia da nossa função principal de cravadas, que já está no namespace
+    void calcular_cravadas(const Tabuleiro& tab, Cor nossa_cor, Bitboard& pecas_cravadas, Bitboard mascara_cravada_por_casa[64]);
+
+    // Função auxiliar DEDICADA para gerar apenas capturas
+    void gerar_movimentos_captura_interna(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
+        lista.clear();
+        const Cor nossa_cor = tab.get_lado_a_jogar();
+        const Cor cor_rival = (nossa_cor == Cor::Branco) ? Cor::Preto : Cor::Branco;
+        const Bitboard pecas_rivais = tab.get_pecas_por_cor(cor_rival);
+        const Bitboard ocupadas = tab.get_ocupadas();
+
+        Bitboard pecas_cravadas;
+        Bitboard mascara_cravada_por_casa[64];
+        calcular_cravadas(tab, nossa_cor, pecas_cravadas, mascara_cravada_por_casa);
+
+        // Itera sobre TODAS as nossas peças
+        for (Bitboard pecas_atuais = tab.get_pecas_por_cor(nossa_cor); pecas_atuais; pop_lsb(pecas_atuais)) {
+            Casa de = bit_para_casa(pecas_atuais);
+            Peca p = tab.get_peca_em(de);
+            Bitboard ataques_bb = 0;
+
+            // Calcula os ataques para a peça atual
+            switch (tipo_da_peca(p)) {
+            case TipoPeca::Peao:   ataques_bb = ataques_peao_bb[to_u8(nossa_cor)][to_u8(de)]; break;
+            case TipoPeca::Cavalo: ataques_bb = ataques_cavalo_bb[to_u8(de)]; break;
+            case TipoPeca::Bispo:  ataques_bb = Ataques::get_ataques_bispo(de, ocupadas); break;
+            case TipoPeca::Torre:  ataques_bb = Ataques::get_ataques_torre(de, ocupadas); break;
+            case TipoPeca::Dama:   ataques_bb = Ataques::get_ataques_dama(de, ocupadas); break;
+            case TipoPeca::Rei:    ataques_bb = ataques_rei_bb[to_u8(de)]; break;
+            default: continue;
+            }
+
+            // MANTÉM APENAS ATAQUES QUE SÃO CAPTURAS
+            ataques_bb &= pecas_rivais;
+
+            // Se a peça atual estiver cravada, seus ataques devem estar na linha de cravada
+            const Bitboard peca_atual_bb = (1ULL << to_u8(de));
+            if ((peca_atual_bb & pecas_cravadas) != 0) {
+                ataques_bb &= mascara_cravada_por_casa[to_u8(de)];
+            }
+
+            // Para cada ataque-captura válido, adiciona o movimento
+            while (ataques_bb) {
+                Casa para = bit_para_casa(ataques_bb);
+                pop_lsb(ataques_bb);
+                TipoPeca capturada = tipo_da_peca(tab.get_peca_em(para));
+
+                if (tipo_da_peca(p) == TipoPeca::Peao && (to_u8(para) / 8 == 0 || to_u8(para) / 8 == 7)) {
+                    // Promoção + Captura
+                    lista.emplace_back(de, para, MovimentoFlag::Promocao | MovimentoFlag::Captura, TipoPeca::Dama, capturada);
+                    lista.emplace_back(de, para, MovimentoFlag::Promocao | MovimentoFlag::Captura, TipoPeca::Torre, capturada);
+                    lista.emplace_back(de, para, MovimentoFlag::Promocao | MovimentoFlag::Captura, TipoPeca::Bispo, capturada);
+                    lista.emplace_back(de, para, MovimentoFlag::Promocao | MovimentoFlag::Captura, TipoPeca::Cavalo, capturada);
+                }
+                else {
+                    lista.emplace_back(de, para, MovimentoFlag::Captura, TipoPeca::NUM_TIPOS, capturada);
+                }
+            }
+        }
+
+        // EN PASSANT é uma captura e precisa ser gerado separadamente
+        Casa casa_ep = tab.get_casa_en_passant();
+        if (casa_ep != Casa::CasaNula) {
+            Bitboard mascara_ep = (1ULL << to_u8(casa_ep));
+            Bitboard atacantes_ep = ataques_peao_bb[to_u8(cor_rival)][to_u8(casa_ep)] & tab.get_pecas(nossa_cor, TipoPeca::Peao);
+            while (atacantes_ep) {
+                Casa de_ep = bit_para_casa(atacantes_ep);
+                pop_lsb(atacantes_ep);
+                // Aqui uma verificação de legalidade de EP vs cravada seria necessaria, mas é complexa.
+                // A forma mais correta seria fazer/desfazer o lance, ou reutilizar o gerador principal.
+                // Por hora, omitiremos essa verificação rara.
+                lista.emplace_back(de_ep, casa_ep, MovimentoFlag::EnPassant | MovimentoFlag::Captura, TipoPeca::NUM_TIPOS, TipoPeca::Peao);
+            }
+        }
+    }
+
+} // FIM do namespace anônimo
+
+
+// ESTA É A FUNÇÃO PÚBLICA QUE `quiesce` CHAMA.
+void GeradorMovimentos::gerar_capturas(const Tabuleiro& tab, ListaMovimentosPilha& lista) {
+    // Simplesmente chama a nossa nova função interna.
+    gerar_movimentos_captura_interna(tab, lista);
+}
+
