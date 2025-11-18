@@ -117,6 +117,7 @@
     <ClInclude Include="include\Movimento.h" />
     <ClInclude Include="include\TabelaTransposicao.h" />
     <ClInclude Include="include\Tabuleiro.h" />
+    <ClInclude Include="include\Teses.h" />
     <ClInclude Include="include\Tipos.h" />
     <ClInclude Include="include\UCI.h" />
     <ClInclude Include="include\Zobrist.h" />
