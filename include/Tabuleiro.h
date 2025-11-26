@@ -77,6 +77,9 @@ public:
     /** @brief Retorna a casa onde o rei de uma determinada cor está. */
     Casa get_casa_rei(Cor cor) const;
 
+    /** @brief Retorna o contador de meio-lances para a regra dos 50 lances. */
+    u8 get_contador_regra50() const { return contador_regra50; }
+
     /**
      * @brief Executa um movimento no tabuleiro.
      * @details Atualiza todas as estruturas de dados internas (bitboards, array de posições,

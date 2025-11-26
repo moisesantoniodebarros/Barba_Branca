@@ -5,65 +5,64 @@
 #include <vector>
 #include "tipos.h"
 #include "movimento.h"
-#include <iostream>
+#include <cstdint> // Necessário para uint8_t
 
-// Tipo de flag para a entrada da TT, indicando a precisão da pontuação
+// Tipo de flag para a entrada da TT
 enum class FlagTT : u8 {
     Nenhum,
-    Exato,    // A pontuação é o valor exato (resultado de alfa < pontuação < beta)
-    LimiteInferior, // A pontuação é um limite inferior (falha alta, pontuação >= beta)
-    LimiteSuperior  // A pontuação é um limite superior (falha baixa, pontuação <= alfa)
+    Exato,          // Alpha < Pontuacao < Beta
+    LimiteInferior, // Pontuacao >= Beta (Falha Alta/Cutoff)
+    LimiteSuperior  // Pontuacao <= Alpha (Falha Baixa/All-Node)
 };
 
 // Estrutura para cada entrada na tabela de transposição
 struct EntradaTT {
-    Bitboard chave_zobrist = 0; // Chave Zobrist para verificação de colisão
-    int profundidade = 0;       // Profundidade em que esta entrada foi salva
-    int pontuacao = 0;          // A pontuação da posição
-    FlagTT flag = FlagTT::Nenhum;       // O tipo da pontuação (exato, limite inferior/superior)
-    Movimento melhor_lance;     // O melhor lance encontrado para esta posição
+    Bitboard chave_zobrist = 0;
+    int profundidade = 0;
+    int pontuacao = 0;
+    FlagTT flag = FlagTT::Nenhum;
+    Movimento melhor_lance;
+    uint8_t idade = 0;          // <--- NOVO: Identificador da "geração" da busca
 };
 
 /**
  * @class TabelaTransposicao
- * @brief Uma tabela de hash para armazenar e recuperar os resultados da busca.
+ * @brief Tabela hash com substituição inteligente baseada em profundidade e idade.
  */
 class TabelaTransposicao {
 public:
     /**
      * @brief Construtor que aloca a memória para a tabela.
-     * @param tamanho_mb O tamanho da tabela em Megabytes.
      */
     explicit TabelaTransposicao(size_t tamanho_mb);
 
     /**
-     * @brief Limpa (zera) toda a tabela de transposição.
+     * @brief Limpa (zera) toda a tabela.
+     * @warning Usar apenas no comando 'ucinewgame', pois apaga o aprendizado.
      */
     void limpar();
 
     /**
+     * @brief Incrementa a idade da tabela.
+     * @details Deve ser chamado no início de cada nova busca (procurar_melhor_lance).
+     *          Isso invalida "logicamente" as entradas antigas sem precisar zerar a memória.
+     */
+    void nova_busca();
+
+    /**
      * @brief Salva uma nova entrada na tabela.
-     * @details Se já existir uma entrada para a mesma chave, a nova substituirá a
-     *          antiga apenas se for de uma busca mais profunda (always replace).
-     * @param chave A chave Zobrist da posição.
-     * @param profundidade A profundidade da busca que gerou o resultado.
-     * @param pontuacao A pontuação calculada.
-     * @param flag O tipo da pontuação (Exato, LimiteInferior, LimiteSuperior).
-     * @param melhor_lance O melhor lance encontrado para a posição.
      */
     void salvar(Bitboard chave, int profundidade, int pontuacao, FlagTT flag, Movimento melhor_lance, int ply);
 
     /**
      * @brief Tenta ler uma entrada da tabela.
-     * @param chave A chave Zobrist da posição a ser procurada.
-     * @return Um ponteiro para a EntradaTT se uma entrada válida for encontrada,
-     *         caso contrário, nullptr.
      */
     const EntradaTT* ler(Bitboard chave) const;
 
 private:
     std::vector<EntradaTT> tabela;
     size_t num_entradas = 0;
+    uint8_t idade_global = 0; // <--- NOVO: Controla a geração atual da busca
 };
 
 #endif // TABELA_TRANSPOSICAO_H

@@ -88,13 +88,19 @@ struct Movimento {
 
     /**
      * @brief Compara se dois movimentos são idênticos.
-     * @return true se todos os campos forem iguais, false caso contrário.
+     * @return true se todos os campos essenciais forem iguais, false caso contrário.
      */
     bool operator==(const Movimento& outro) const {
         return de == outro.de && para == outro.para && peca_promocao == outro.peca_promocao;
     }
 
-   
+    /**
+     * @brief Compara se dois movimentos são diferentes.
+     * @details Utiliza a lógica do operador == negada.
+     */
+    bool operator!=(const Movimento& outro) const {
+        return !(*this == outro);
+    }
 };
 
 /**
@@ -155,18 +161,12 @@ struct ListaMovimentosPilha {
      * @param index O índice do movimento a ser acessado.
      * @return Uma referência constante ao Movimento no índice especificado.
      */
-    
     const Movimento& operator[](int index) const {
         // Adicionamos um 'assert' para depuração, para garantir que não acessemos
         // um índice inválido. Ele não terá custo em modo Release.
-
         assert(index >= 0 && index < contador);
         return lances[index];
     }
-    
 };
-
-
-
 
 #endif // MOVIMENTO_H

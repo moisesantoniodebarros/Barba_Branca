@@ -6,6 +6,22 @@
 #include "tipos.h"
 #include <intrin.h>
 
+// Imprime um bitboard no formato 8x8 para visualização.
+void print_bitboard(Bitboard bb) {
+    std::cout << "\n";
+    for (int linha = 7; linha >= 0; --linha) {
+        std::cout << " " << (linha + 1) << " |";
+        for (int coluna = 0; coluna <= 7; ++coluna) {
+            Casa casa = static_cast<Casa>(linha * 8 + coluna);
+            Bitboard mascara = (1ULL << to_u8(casa));
+            std::cout << " " << ((bb & mascara) ? '1' : '.');
+        }
+        std::cout << std::endl;
+    }
+    std::cout << "   +----------------" << std::endl;
+    std::cout << "     a b c d e f g h" << std::endl << std::endl;
+}
+
 /**
  * @file bit_utils.h
  * @brief Contém funções utilitárias de baixo nível para manipulação de bitboards.
@@ -28,6 +44,7 @@
   */
 // APLICAÇÃO DA MACRO
 FORCE_INLINE Casa bit_para_casa(Bitboard b) {
+    if (b == 0) return Casa::CasaNula;
     unsigned long index;
     _BitScanForward64(&index, b);
     return static_cast<Casa>(index);

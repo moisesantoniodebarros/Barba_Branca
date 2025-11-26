@@ -133,6 +133,12 @@ bool Tabuleiro::casa_esta_atacada(Casa casa, Cor cor_atacante) const {
 
 // Função MESTRE com ocupação customizada (lógica corrigida)
 bool Tabuleiro::casa_esta_atacada(Casa casa, Cor cor_atacante, Bitboard ocupadas) const {
+    // Se a casa for inválida (ex: CasaNula ou >= 64), retornamos falso imediatamente.
+    // Isso impede que o motor tente acessar tabelas de ataque fora da memória.
+    if (to_u8(casa) >= 64) {
+        return false;
+    }
+    
     // A cor do defensor é o oposto da cor do atacante.
     Cor cor_defensora = (cor_atacante == Cor::Branco) ? Cor::Preto : Cor::Branco;
 
@@ -186,6 +192,8 @@ Bitboard Tabuleiro::get_atacantes_de(Casa casa, Cor cor_atacante) const {
  * @brief (Implementação da SOBRECARGA) Obtém atacantes para uma ocupação customizada.
  */
 Bitboard Tabuleiro::get_atacantes_de(Casa casa, Cor cor_atacante, Bitboard ocupadas) const {
+    if (to_u8(casa) >= 64) return 0ULL;
+
     Bitboard atacantes = 0ULL;
     const Cor cor_defensora = (cor_atacante == Cor::Branco) ? Cor::Preto : Cor::Branco;
 

@@ -1,38 +1,72 @@
 ﻿#pragma once
-
 #ifndef AVALIACAO_H
 #define AVALIACAO_H
 
-#include "tabuleiro.h"
+#include "Tabuleiro.h"
+#include "Tipos.h"
+
+/**
+ * @struct Termo
+ * @brief Estrutura para Avaliação Cônica (Tapered Evaluation).
+ * @details Armazena pontuação de Meio-Jogo (mg) e Final (eg) simultaneamente.
+ */
+struct Termo {
+    int mg; // Middle Game score
+    int eg; // End Game score
+
+    // Sobrecarga de operadores para facilitar a matemática vetorial
+    Termo& operator+=(const Termo& rhs) {
+        mg += rhs.mg;
+        eg += rhs.eg;
+        return *this;
+    }
+    Termo operator+(const Termo& rhs) const {
+        return { mg + rhs.mg, eg + rhs.eg };
+    }
+    Termo operator-(const Termo& rhs) const {
+        return { mg - rhs.mg, eg - rhs.eg };
+    }
+    Termo operator*(int i) const {
+        return { mg * i, eg * i };
+    }
+};
 
 /**
  * @class Avaliacao
- * @brief Fornece funções estáticas para avaliar uma posição de xadrez.
- * @details Esta classe não mantém estado. Sua principal função, `avaliar`,
- *          recebe uma posição e retorna uma pontuação em centipawns.
+ * @brief Classe estática responsável pela análise posicional e material.
  */
 class Avaliacao {
 public:
     /**
-     * @brief Avalia a posição atual do tabuleiro e retorna uma pontuação.
-     * @details A pontuação é do ponto de vista do jogador que tem a vez.
-     *          Uma pontuação positiva indica uma vantagem para o lado a jogar,
-     *          enquanto uma pontuação negativa indica uma desvantagem.
-     * @param tab O tabuleiro a ser avaliado.
-     * @return A pontuação da posição em centipawns.
+     * @brief Avalia a posição do tabuleiro.
+     * @return Pontuação em centipawns relativa ao lado a jogar.
      */
     static int avaliar(const Tabuleiro& tab);
 
 private:
-    // Valores de material para cada tipo de peça em centipawns
-    static const int valores_material[to_u8(TipoPeca::NUM_TIPOS)];
+    // --- Pesos de Fase (para interpolação) ---
+    static const int PesosFase[6]; // P, N, B, R, Q, K
+    static const int FASE_MAXIMA = 24;
 
-    // Tabelas Posição-Peça (PSTs) para cada tipo de peça, da perspectiva das Brancas
-    static const int pst_peao[64];
-    static const int pst_cavalo[64];
-    static const int pst_bispo[64];
-    static const int pst_torre[64];
-    static const int pst_rei[64]; // PST para o rei (importante para segurança)
+    // --- Valores das Peças {MG, EG} ---
+    static const Termo ValPecas[6];
+
+    // --- Tabelas Posição-Peça (PST) ---
+    // Definidas como Termo para terem valores diferentes na abertura e no final.
+    static const Termo PstPeao[64];
+    static const Termo PstCavalo[64];
+    static const Termo PstBispo[64];
+    static const Termo PstTorre[64];
+    static const Termo PstDama[64];
+    static const Termo PstRei[64];
+
+    // --- Helpers ---
+
+    /** @brief Calcula em que fase o jogo está (0=Final, 24=Abertura). */
+    static int calcular_fase(const Tabuleiro& tab);
+
+    /** @brief Avalia a segurança do rei (penalidades por exposição). */
+    static Termo avaliar_seguranca_rei(const Tabuleiro& tab, Cor cor);
 };
 
 #endif // AVALIACAO_H
