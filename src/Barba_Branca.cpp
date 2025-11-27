@@ -4,6 +4,7 @@
 #include "ataques.h"
 #include "Zobrist.h"
 #include "bit_tabl.h"
+#include "bit_utils.h"
 
 
 #include <windows.h>
@@ -33,6 +34,7 @@ int main() {
     Zobrist::init();
     Ataques::init();
     BitTabl::init();
+	
 
     // --- Inicia o Motor ---
     UCI uci;

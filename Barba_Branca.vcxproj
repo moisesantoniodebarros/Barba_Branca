@@ -111,11 +111,14 @@
     <ClInclude Include="include\Ataques.h" />
     <ClInclude Include="include\ataques_precalculados.h" />
     <ClInclude Include="include\Avaliacao.h" />
+    <ClInclude Include="include\AvaliacaoPeoes.h" />
     <ClInclude Include="include\bit_tabl.h" />
     <ClInclude Include="include\bit_utils.h" />
     <ClInclude Include="include\Busca.h" />
     <ClInclude Include="include\GeradorMovimentos.h" />
     <ClInclude Include="include\Movimento.h" />
+    <ClInclude Include="include\Pesos.h" />
+    <ClInclude Include="include\SPSA.h" />
     <ClInclude Include="include\TabelaTransposicao.h" />
     <ClInclude Include="include\Tabuleiro.h" />
     <ClInclude Include="include\Teses.h" />
@@ -126,12 +129,15 @@
   <ItemGroup>
     <ClCompile Include="src\ataques.cpp" />
     <ClCompile Include="src\Avaliacao.cpp" />
+    <ClCompile Include="src\AvaliacaoPeoes.cpp" />
     <ClCompile Include="src\Barba_Branca.cpp" />
     <ClCompile Include="src\bit_tabl.cpp" />
     <ClCompile Include="src\Busca.cpp" />
     <ClCompile Include="src\GeradorMovimentos.cpp" />
     <ClCompile Include="src\Movimento.cpp" />
     <ClCompile Include="src\ataques_precalculados.cpp" />
+    <ClCompile Include="src\Pesos.cpp" />
+    <ClCompile Include="src\SPASA.cpp" />
     <ClCompile Include="src\TabelaTransposicao.cpp" />
     <ClCompile Include="src\Tabuleiro.cpp" />
     <ClCompile Include="src\UCI.cpp" />

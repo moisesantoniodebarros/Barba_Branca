@@ -8,17 +8,14 @@
 /**
  * @struct Termo
  * @brief Estrutura para Avaliação Cônica (Tapered Evaluation).
- * @details Armazena pontuação de Meio-Jogo (mg) e Final (eg) simultaneamente.
+ * @details Armazena pontuação de Meio-Jogo (mg) e Final (eg).
  */
 struct Termo {
-    int mg; // Middle Game score
-    int eg; // End Game score
+    int mg; // Middle Game
+    int eg; // End Game
 
-    // Sobrecarga de operadores para facilitar a matemática vetorial
     Termo& operator+=(const Termo& rhs) {
-        mg += rhs.mg;
-        eg += rhs.eg;
-        return *this;
+        mg += rhs.mg; eg += rhs.eg; return *this;
     }
     Termo operator+(const Termo& rhs) const {
         return { mg + rhs.mg, eg + rhs.eg };
@@ -31,28 +28,18 @@ struct Termo {
     }
 };
 
-/**
- * @class Avaliacao
- * @brief Classe estática responsável pela análise posicional e material.
- */
 class Avaliacao {
 public:
-    /**
-     * @brief Avalia a posição do tabuleiro.
-     * @return Pontuação em centipawns relativa ao lado a jogar.
-     */
     static int avaliar(const Tabuleiro& tab);
 
 private:
-    // --- Pesos de Fase (para interpolação) ---
-    static const int PesosFase[6]; // P, N, B, R, Q, K
+    // --- Pesos e Tabelas (Nomes devem ser iguais ao .cpp) ---
+    static const int PesosFase[6];
     static const int FASE_MAXIMA = 24;
 
-    // --- Valores das Peças {MG, EG} ---
     static const Termo ValPecas[6];
 
-    // --- Tabelas Posição-Peça (PST) ---
-    // Definidas como Termo para terem valores diferentes na abertura e no final.
+    // IMPORTANTE: Nomes em CamelCase e tipo Termo
     static const Termo PstPeao[64];
     static const Termo PstCavalo[64];
     static const Termo PstBispo[64];
@@ -60,13 +47,17 @@ private:
     static const Termo PstDama[64];
     static const Termo PstRei[64];
 
-    // --- Helpers ---
+    // Bonus baseado no número de casas que a peça pode atacar
+    static const Termo MobilidadeCavalo[9];  // 0 a 8 movimentos
+    static const Termo MobilidadeBispo[14];  // 0 a 13 movimentos
+    static const Termo MobilidadeTorre[15];  // 0 a 14 movimentos
+    static const Termo MobilidadeDama[28];   // 0 a 27 movimentos
 
-    /** @brief Calcula em que fase o jogo está (0=Final, 24=Abertura). */
+
     static int calcular_fase(const Tabuleiro& tab);
-
-    /** @brief Avalia a segurança do rei (penalidades por exposição). */
     static Termo avaliar_seguranca_rei(const Tabuleiro& tab, Cor cor);
+
+    static Termo avaliar_mobilidade(const Tabuleiro& tab, Cor cor);
 };
 
 #endif // AVALIACAO_H

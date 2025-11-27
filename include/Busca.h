@@ -27,6 +27,8 @@ public:
 
     void limpar_memoria();
 
+    Movimento obter_lance_tuning(Tabuleiro& tab, int depth);
+
 private:
     // --- Algoritmos de Busca ---
 

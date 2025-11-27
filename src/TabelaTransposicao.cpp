@@ -25,7 +25,7 @@ TabelaTransposicao::TabelaTransposicao(size_t tamanho_mb) {
 
     // Ajusta o vector
     // Importante: Isso deve acontecer apenas UMA vez na inicialização do motor
-    std::cout << "info string Alocando TT com " << num_entradas << " entradas (" << tamanho_mb << " MB)." << std::endl;
+    //std::cout << "info string Alocando TT com " << num_entradas << " entradas (" << tamanho_mb << " MB)." << std::endl;
     tabela.resize(num_entradas);
 
     // Zera a idade inicial

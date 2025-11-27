@@ -1,6 +1,8 @@
 ﻿#include "UCI.h"
 #include "GeradorMovimentos.h"
 #include "Avaliacao.h"
+#include "AvaliacaoPeoes.h"
+#include "SPSA.h"   
 #include <iostream>
 #include <sstream>
 #include <algorithm>
@@ -16,6 +18,8 @@ bool parece_movimento(const std::string& s) {
 }
 
 UCI::UCI() : stop_flag(false) {
+    // INICIALIZAÇÃO DAS MÁSCARAS DE PEÃO
+    AvaliacaoPeoes::inicializar_mascaras();
     tabuleiro_global.set_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
 }
 
@@ -51,6 +55,10 @@ void UCI::loop() {
         else if (token == "perft")      cmd_perft(ss);
         else if (token == "eval") {
             std::cout << "Avaliacao: " << Avaliacao::avaliar(tabuleiro_global) << std::endl;
+        }
+        else if (token == "tune") {
+            SPSA tuner;
+            tuner.tunar(10); // Roda 300 iterações
         }
     }
 }

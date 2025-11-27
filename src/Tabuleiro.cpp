@@ -14,9 +14,8 @@
 
 #include <iomanip>  // Para std::setw
 
-
 // Imprime um bitboard no formato 8x8 para visualização.
-void print2_bitboard(Bitboard bb) {
+void print_bitboard(Bitboard bb) {
     std::cout << "\n";
     for (int linha = 7; linha >= 0; --linha) {
         std::cout << " " << (linha + 1) << " |";

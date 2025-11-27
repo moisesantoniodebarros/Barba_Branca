@@ -3,46 +3,33 @@
 #ifndef BIT_UTILS_H
 #define BIT_UTILS_H
 
-#include "tipos.h"
+#include "Tipos.h"
 #include <intrin.h>
 
-// Imprime um bitboard no formato 8x8 para visualização.
-void print_bitboard(Bitboard bb) {
-    std::cout << "\n";
-    for (int linha = 7; linha >= 0; --linha) {
-        std::cout << " " << (linha + 1) << " |";
-        for (int coluna = 0; coluna <= 7; ++coluna) {
-            Casa casa = static_cast<Casa>(linha * 8 + coluna);
-            Bitboard mascara = (1ULL << to_u8(casa));
-            std::cout << " " << ((bb & mascara) ? '1' : '.');
-        }
-        std::cout << std::endl;
-    }
-    std::cout << "   +----------------" << std::endl;
-    std::cout << "     a b c d e f g h" << std::endl << std::endl;
-}
-
-/**
- * @file bit_utils.h
- * @brief Contém funções utilitárias de baixo nível para manipulação de bitboards.
- *        Otimizado com inlining forçado.
- */
-
-// --- MACRO DE OTIMIZAÇÃO PARA INLINING FORÇADO ---
-// Define FORCE_INLINE para __forceinline no compilador da Microsoft (MSVC)
-// ou para __attribute__((always_inline)) no GCC e Clang.
+// --- MACRO DE OTIMIZAÇÃO ---
 #ifdef _MSC_VER
-    #define FORCE_INLINE __forceinline
+#define FORCE_INLINE __forceinline
 #else
-    #define FORCE_INLINE __attribute__((always_inline))
+#define FORCE_INLINE __attribute__((always_inline))
 #endif
-// --- FIM DA MACRO ---
 
+// --- DECLARAÇÕES DE MÁSCARAS GLOBAIS (Se necessário) ---
+// Como movemos a inicialização para AvaliacaoPeoes::inicializar_mascaras(),
+// essas variáveis externas não devem ser necessárias globalmente se
+// você estiver usando o AvaliacaoPeoes corretamente.
+// Se precisar delas em outros lugares, descomente:
+/*
+extern Bitboard MaskColuna[8];
+extern Bitboard MaskVizinhos[8];
+extern Bitboard MaskFrente[2][64];
+extern Bitboard MaskPassado[2][64];
+*/
+
+// --- FUNÇÕES INLINE DE ALTO DESEMPENHO ---
 
 /**
   * @brief Encontra o índice da primeira casa (LSB) em um bitboard.
   */
-// APLICAÇÃO DA MACRO
 FORCE_INLINE Casa bit_para_casa(Bitboard b) {
     if (b == 0) return Casa::CasaNula;
     unsigned long index;
@@ -53,9 +40,11 @@ FORCE_INLINE Casa bit_para_casa(Bitboard b) {
 /**
  * @brief Remove (zera) o bit menos significativo (LSB) de um bitboard.
  */
-// APLICAÇÃO DA MACRO
 FORCE_INLINE void pop_lsb(Bitboard& b) {
     b &= b - 1;
 }
 
 #endif // BIT_UTILS_H
+
+//// Imprime um bitboard no formato 8x8 para visualização.
+//void print_bitboard(Bitboard bb);

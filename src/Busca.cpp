@@ -108,7 +108,7 @@ namespace SEE_Local {
             lado_atual = lado_oposto(lado_atual);
         }
         while (indice > 0) {
-            valores_troca[indice - 1] = -std::max(-valores_troca[indice - 1], valores_troca[indice]);
+            valores_troca[indice - 1] = -(std::max)(-valores_troca[indice - 1], valores_troca[indice]);
             indice--;
         }
         return valores_troca[0];
@@ -426,10 +426,71 @@ bool Busca::is_draw(const Tabuleiro& tab, int ply) const {
     if (ptr_historico && !ptr_historico->empty()) {
         Bitboard key = tab.get_chave_zobrist();
         int hist_size = static_cast<int>(ptr_historico->size());
-        int start = std::max(0, hist_size - tab.get_contador_regra50());
+        int start = (std::max)(0, hist_size - tab.get_contador_regra50());
         for (int i = hist_size - 2; i >= start; i -= 2) {
             if ((*ptr_historico)[i] == key) return true;
         }
     }
     return false;
+}
+
+Movimento Busca::obter_lance_tuning(Tabuleiro& tab, int profundidade_max) {
+    // 1. Configuração de Segurança (Evita Crash de nullptr)
+    std::atomic<bool> flag_dummy(false);
+    this->stop_flag = &flag_dummy;
+    this->busca_infinita = true;
+    this->tempo_inicio = std::chrono::steady_clock::now();
+
+    // 2. Limpeza para nova busca
+    tt.nova_busca();
+    nodes = 0;
+
+    // Zera PV e Killers
+    for (int i = 0; i < MAX_PROFUNDIDADE_BUSCA; ++i) {
+        pv_length[i] = 0;
+        killer_moves[i][0] = killer_moves[i][1] = Movimento();
+    }
+
+    // 3. Execução da Busca
+    int score;
+
+    // Se o tuning pedir profundidade 0, rodamos APENAS a Quiesce (só capturas boas)
+    if (profundidade_max <= 0) {
+        // Quiesce retorna o score, mas precisamos extrair o movimento.
+        // Como a função quiesce original não preenche pv_table na raiz de forma garantida
+        // para extração externa sem um wrapper, chamamos alphabeta com depth 0 
+        // que cai no if(depth<=0) -> quiesce, mas gerencia melhor o fluxo.
+        score = alphabeta(tab, 0, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false);
+    }
+    else {
+        // Busca Normal (AlphaBeta -> Quiesce nas folhas)
+        score = alphabeta(tab, profundidade_max, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false);
+    }
+
+    // 4. Recuperação do Melhor Lance
+    Movimento melhor = Movimento();
+
+    // Tenta pegar da Variação Principal (PV) - Fonte mais confiável
+    if (pv_length[0] > 0) {
+        melhor = pv_table[0][0];
+    }
+    // Se falhar, tenta da Tabela de Transposição
+    else {
+        const EntradaTT* e = tt.ler(tab.get_chave_zobrist());
+        if (e && e->melhor_lance.de != e->melhor_lance.para) {
+            melhor = e->melhor_lance;
+        }
+    }
+
+    // 5. Fallback de Segurança (Se não achou nada, gera qualquer legal)
+    if (melhor.de == melhor.para) {
+        ListaMovimentosPilha l;
+        GeradorMovimentos::gerar_movimentos(tab, l);
+        if (l.contador > 0) melhor = l.lances[0];
+    }
+
+    // 6. Limpeza do ponteiro (Essencial!)
+    this->stop_flag = nullptr;
+
+    return melhor;
 }
