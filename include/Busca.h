@@ -11,69 +11,54 @@
 #include <chrono>
 #include <vector>
 
-/**
- * @class Busca
- * @brief Motor de decisão utilizando Negamax, AlphaBeta e Move Ordering avançado.
- */
 class Busca {
 public:
     Busca();
     ~Busca() = default;
 
-    /**
-     * @brief Ponto de entrada principal chamado pelo UCI.
-     */
-    void procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int tempo_alvo_ms, std::atomic<bool>& parar, const std::vector<Bitboard>& historico);
+    void procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int tempo_alvo_ms,
+        std::atomic<bool>& parar, const std::vector<Bitboard>& historico, int tempo_hard_ms = 0);
 
     void limpar_memoria();
 
     Movimento obter_lance_tuning(Tabuleiro& tab, int depth);
 
+    std::atomic<uint64_t> qsearch_estouros{ 0 };
+    std::atomic<uint64_t> qsearch_chamadas{ 0 };
+
+    uint64_t get_qsearch_estouros() const { return qsearch_estouros.load(); }
+    uint64_t get_qsearch_chamadas() const { return qsearch_chamadas.load(); }
+    void reset_contadores_qsearch() {
+        qsearch_estouros.store(0);
+        qsearch_chamadas.store(0);
+    }
+
 private:
-    // --- Algoritmos de Busca ---
-
-    /**
-     * @brief A função recursiva principal (Negamax).
-     */
-    int alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int ply, bool cut_node);
-
-    /**
-     * @brief Busca de estabilidade (apenas capturas) para evitar efeito horizonte.
-     */
+    int alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int ply, bool cut_node, bool allow_null = true);
     int quiesce(Tabuleiro& tab, int alfa, int beta, int ply);
 
-    // --- Auxiliares de Controle ---
-
-    /**
-     * @brief Verifica tempo e interrupções do usuário.
-     * @return true se a busca deve parar imediatamente.
-     */
     bool verificar_parada();
-
-    /**
-     * @brief Detecta empates por repetição ou regra dos 50 lances.
-     */
     bool is_draw(const Tabuleiro& tab, int ply) const;
+    int extrair_pv_da_tt(const Tabuleiro& tab, int profundidade);
 
-    // --- Membros de Dados ---
-
+    Bitboard busca_stack[MAX_PROFUNDIDADE_BUSCA];
     TabelaTransposicao tt;
 
-    // Heurísticas de Ordenação
     Movimento killer_moves[MAX_PROFUNDIDADE_BUSCA][2];
-    int history_moves[14][64]; // [Peca][Casa] - Heurística de Histórico Simples
+    int history_moves[2][64][64];
+
     Movimento pv_table[MAX_PROFUNDIDADE_BUSCA][MAX_PROFUNDIDADE_BUSCA];
     int pv_length[MAX_PROFUNDIDADE_BUSCA];
 
-    // Controle de Execução
     uint64_t nodes;
     std::chrono::steady_clock::time_point tempo_inicio;
     int tempo_limite_ms;
+    int tempo_soft_ms;
     std::atomic<bool>* stop_flag;
     bool busca_infinita;
 
-    // Contexto
     const std::vector<Bitboard>* ptr_historico;
+    long long tempo_ultimo_reporte = 0;
 };
 
 #endif // BUSCA_H

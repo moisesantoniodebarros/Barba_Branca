@@ -2,23 +2,64 @@
 #include "GeradorMovimentos.h"
 #include "Avaliacao.h"
 #include "AvaliacaoPeoes.h"
-#include "SPSA.h"   
+#include "SPSA.h"
 #include <iostream>
 #include <sstream>
 #include <algorithm>
 #include <vector>
+#include <chrono>
 
 // Helper: Verifica se uma string se parece com um movimento (ex: "e2e4", "a7a8q")
-bool parece_movimento(const std::string& s) {
+static bool parece_movimento(const std::string& s) {
     if (s.length() < 4 || s.length() > 5) return false;
     return (s[0] >= 'a' && s[0] <= 'h' &&
-            s[1] >= '1' && s[1] <= '8' &&
-            s[2] >= 'a' && s[2] <= 'h' &&
-            s[3] >= '1' && s[3] <= '8');
+        s[1] >= '1' && s[1] <= '8' &&
+        s[2] >= 'a' && s[2] <= 'h' &&
+        s[3] >= '1' && s[3] <= '8');
+}
+
+// Helper: Calcula Soft Limit (entre iterações) e Hard Limit (parada emergencial)
+static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int& soft_ms, int& hard_ms) {
+    if (limites.movetime > 0) {
+        int m = (std::max)(1, limites.movetime - 15);
+        soft_ms = m;
+        hard_ms = m;
+        return;
+    }
+
+    int tempo = (lado == Cor::Branco) ? limites.wtime : limites.btime;
+    int inc = (lado == Cor::Branco) ? limites.winc : limites.binc;
+    if (tempo <= 0) {
+        soft_ms = 0;
+        hard_ms = 0;
+        return;
+    }
+
+    int movestogo = (limites.movestogo > 0) ? limites.movestogo : 25;
+    int seguranca = (std::min)(40, tempo / 4);
+    int max_disponivel = (std::max)(1, tempo - seguranca);
+
+    int base = (tempo / movestogo) + (inc * 3 / 4);
+    soft_ms = std::clamp(base * 60 / 100, 1, max_disponivel);
+    hard_ms = std::clamp(base * 180 / 100, soft_ms, max_disponivel);
+}
+
+static uint64_t perft_recursivo(Tabuleiro& tab, int depth) {
+    if (depth == 0) return 1ULL;
+    ListaMovimentosPilha lista;
+    GeradorMovimentos::gerar_movimentos(tab, lista);
+    if (depth == 1) return static_cast<uint64_t>(lista.contador);
+
+    uint64_t nodes = 0;
+    for (int i = 0; i < lista.contador; ++i) {
+        EstadoTabuleiro st = tab.fazer_movimento(lista.lances[i]);
+        nodes += perft_recursivo(tab, depth - 1);
+        tab.desfazer_movimento(lista.lances[i], st);
+    }
+    return nodes;
 }
 
 UCI::UCI() : stop_flag(false) {
-    // INICIALIZAÇÃO DAS MÁSCARAS DE PEÃO
     AvaliacaoPeoes::inicializar_mascaras();
     tabuleiro_global.set_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
 }
@@ -30,12 +71,12 @@ UCI::~UCI() {
 
 void UCI::loop() {
     std::string linha, token;
-    
+
     // Buffer para otimizar I/O e garantir que logs apareçam instantaneamente
     std::cout.setf(std::ios::unitbuf);
 
     while (std::getline(std::cin, linha)) {
-        // Remove caracteres de retorno de carro (\r) que podem vir de interfaces Windows/Linux misturadas
+        // Remove caracteres de retorno de carro (\r)
         linha.erase(std::remove(linha.begin(), linha.end(), '\r'), linha.end());
 
         std::istringstream ss(linha);
@@ -58,7 +99,17 @@ void UCI::loop() {
         }
         else if (token == "tune") {
             SPSA tuner;
-            tuner.tunar(10); // Roda 300 iterações
+            if (tuner.carregar_dataset("dataset.epd")) {
+                int iteracoes = 1200;
+                int valor_usuario;
+                if (ss >> valor_usuario) {
+                    iteracoes = valor_usuario;
+                }
+                tuner.tunar(iteracoes);
+            }
+            else {
+                std::cout << "ERRO: O arquivo 'dataset.epd' nao foi encontrado na pasta do executavel." << std::endl;
+            }
         }
     }
 }
@@ -80,51 +131,47 @@ void UCI::cmd_ucinewgame() {
 }
 
 void UCI::cmd_position(std::istringstream& ss) {
+    sincronizar_thread();
+
     std::string token;
-    ss >> token; // Lê "startpos" ou "fen"
+    if (!(ss >> token)) return;
 
     historico.clear();
 
     if (token == "startpos") {
         tabuleiro_global.set_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-        ss >> token; // Tenta consumir "moves" se existir
+        if (!(ss >> token)) token.clear(); // Tenta consumir "moves" se existir
     }
     else if (token == "fen") {
-        std::string fen_completo = "";
+        std::string fen_completo;
         int partes_lidas = 0;
-        
-        // Lê até 6 partes da FEN (Pecas, Lado, Roque, EP, Regra50, Fullmove)
-        // Se encontrar "moves" antes, para.
+
         while (partes_lidas < 6 && ss >> token) {
             if (token == "moves") break;
             fen_completo += token + " ";
             partes_lidas++;
         }
-        
+        if (partes_lidas == 6 && token != "moves") {
+            token.clear();
+        }
+
         tabuleiro_global.set_from_fen(fen_completo);
     }
 
     historico.push_back(tabuleiro_global.get_chave_zobrist());
 
-    // --- PROCESSAMENTO DE MOVIMENTOS ---
-    // A variável 'token' agora contém o que parou o loop acima:
-    // 1. "moves" (se o comando usou a palavra chave)
-    // 2. O primeiro movimento (se o comando usou movimentos implícitos após startpos)
-    // 3. A última parte da FEN (se não houver movimentos e leu todas as 6 partes)
-    // 4. Nada (se acabou a string)
+    if (token.empty()) {
+        if (!(ss >> token)) return;
+    }
 
-    // Precisamos de um loop que processe o token ATUAL (se for movimento) e depois leia os próximos.
-    
-    // Flag para saber se já passamos pela palavra "moves" ou se devemos tratar tokens como moves direto
     bool processando_moves = (token == "moves");
 
-    // Loop "Do-While" simulado para processar o token que já está na mão, depois ler os próximos
     while (true) {
         if (!processando_moves) {
             if (token == "moves") {
                 processando_moves = true;
-            } else if (parece_movimento(token)) {
-                // Se parece movimento e não vimos "moves", assumimos que são movimentos implícitos
+            }
+            else if (parece_movimento(token)) {
                 processando_moves = true;
             }
         }
@@ -134,10 +181,17 @@ void UCI::cmd_position(std::istringstream& ss) {
             if (mov.has_value()) {
                 tabuleiro_global.fazer_movimento(*mov);
                 historico.push_back(tabuleiro_global.get_chave_zobrist());
-            } 
+            }
+#ifndef NDEBUG
+            else {
+                std::cout << "info string ERRO PARSER UCI: Lance invalido ou nao gerado -> '"
+                    << token << "' | Turno no momento da falha: "
+                    << (tabuleiro_global.get_lado_a_jogar() == Cor::Branco ? "BRANCAS" : "PRETAS")
+                    << std::endl;
+            }
+#endif
         }
 
-        // Lê o próximo. Se acabar, sai do loop.
         if (!(ss >> token)) break;
     }
 }
@@ -162,23 +216,23 @@ void UCI::cmd_go(std::istringstream& ss) {
 
     stop_flag = false;
     Tabuleiro tab_copia = tabuleiro_global;
-    
+
     thread_busca = std::thread([this, limites, tab_thread = std::move(tab_copia)]() mutable {
-        int tempo_alvo = 0;
+        int soft_ms = 0;
+        int hard_ms = 0;
         if (!limites.infinite && limites.depth == 0) {
-             if (limites.movetime > 0) tempo_alvo = limites.movetime;
-             else if (limites.wtime > 0 || limites.btime > 0) 
-                 tempo_alvo = this->alocar_tempo(limites, tab_thread.get_lado_a_jogar());
+            calcular_limites_tempo(limites, tab_thread.get_lado_a_jogar(), soft_ms, hard_ms);
         }
 
         this->busca_engine.procurar_melhor_lance(
             tab_thread,
             (limites.depth > 0 ? limites.depth : MAX_PROFUNDIDADE_BUSCA),
-            tempo_alvo,
+            soft_ms,
             this->stop_flag,
-            this->historico
+            this->historico,
+            hard_ms
         );
-    });
+        });
 }
 
 void UCI::cmd_stop() {
@@ -187,10 +241,16 @@ void UCI::cmd_stop() {
 }
 
 void UCI::cmd_perft(std::istringstream& ss) {
-    int depth = 0;
-    ss >> depth;
-    if (depth < 1) depth = 1;
-    // Implemente a chamada ao seu perft aqui
+    int depth = 1;
+    if (!(ss >> depth) || depth < 1) depth = 1;
+
+    Tabuleiro tmp = tabuleiro_global;
+    auto t0 = std::chrono::steady_clock::now();
+    uint64_t total = perft_recursivo(tmp, depth);
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - t0).count();
+
+    std::cout << "perft " << depth << " nodes " << total << " time " << ms << " ms" << std::endl;
 }
 
 void UCI::sincronizar_thread() {
@@ -200,13 +260,9 @@ void UCI::sincronizar_thread() {
 }
 
 int UCI::alocar_tempo(const LimitsType& limites, Cor lado) {
-    int tempo = (lado == Cor::Branco) ? limites.wtime : limites.btime;
-    int inc   = (lado == Cor::Branco) ? limites.winc : limites.binc;
-    int movestogo = (limites.movestogo > 0) ? limites.movestogo : 25;
-    int tempo_alvo = (tempo / movestogo) + (inc / 2);
-    if (tempo_alvo >= tempo) tempo_alvo = tempo - 50;
-    if (tempo_alvo < 1) tempo_alvo = 1;
-    return tempo_alvo;
+    int soft_ms = 0, hard_ms = 0;
+    calcular_limites_tempo(limites, lado, soft_ms, hard_ms);
+    return soft_ms;
 }
 
 std::optional<Movimento> UCI::parse_move(const Tabuleiro& tab, const std::string& uci_str) {

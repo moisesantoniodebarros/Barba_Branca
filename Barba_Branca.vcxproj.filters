@@ -66,6 +66,12 @@
     <ClInclude Include="include\SPSA.h">
       <Filter>Arquivos de Cabeçalho</Filter>
     </ClInclude>
+    <ClInclude Include="include\Nnue.h">
+      <Filter>Arquivos de Cabeçalho</Filter>
+    </ClInclude>
+    <ClInclude Include="include\nnue_format.h">
+      <Filter>Arquivos de Cabeçalho</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Barba_Branca.cpp">
@@ -113,9 +119,21 @@
     <ClCompile Include="src\SPASA.cpp">
       <Filter>Arquivos de Origem</Filter>
     </ClCompile>
+    <ClCompile Include="src\Nnue.cpp">
+      <Filter>Arquivos de Origem</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <None Include="props\MotorDebug.props" />
     <None Include="props\MotorRelease.props" />
+    <None Include="x64\Release\dataset.epd" />
+    <None Include="x64\Debug\dataset.epd" />
+    <None Include="src\dataset.epd" />
+    <None Include="include\dataset.epd" />
+    <None Include="Barba_Branca\x64\Release\dataset.epd" />
+    <None Include="dataset.epd" />
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="pesos.txt" />
   </ItemGroup>
 </Project>

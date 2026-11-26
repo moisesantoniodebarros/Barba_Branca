@@ -10,10 +10,10 @@
 constexpr int INFINITO = 999999;
 constexpr int MATE_SCORE = 32000;
 constexpr int MATE_THRESHOLD = 31000;
-constexpr int MAX_PROFUNDIDADE_BUSCA = 64;
+constexpr int MAX_PROFUNDIDADE_BUSCA = 128;
 
-
-static const char* casa2_para_str[64] = {
+// A palavra 'inline' permite definir no header sem dar erro
+inline const char* casa_para_str[64] = {
     "a1", "b1", "c1", "d1", "e1", "f1", "g1", "h1",
     "a2", "b2", "c2", "d2", "e2", "f2", "g2", "h2",
     "a3", "b3", "c3", "d3", "e3", "f3", "g3", "h3",

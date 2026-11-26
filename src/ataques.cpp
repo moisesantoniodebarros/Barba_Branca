@@ -322,7 +322,7 @@ void Ataques::init() {
     if (g_bispo_attacks != nullptr && g_torre_attacks != nullptr) return;
 
     auto t1 = std::chrono::high_resolution_clock::now();
-    std::cout << "Inicializando tabelas de ataque (procurando magicos)..." << std::endl;
+    std::cout << "info string Inicializando tabelas de ataque (procurando magicos)..." << std::endl;
     
     // Aloca a memória para as tabelas de ataque.
     // Os tamanhos são fixos e conhecidos da comunidade.
@@ -335,7 +335,7 @@ void Ataques::init() {
 
     auto t2 = std::chrono::high_resolution_clock::now();
     auto duracao_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
-    std::cout << "Tabelas de ataque inicializadas com sucesso em " << duracao_ms << " ms." << std::endl;
+    std::cout << "info string Tabelas de ataque inicializadas com sucesso em " << duracao_ms << " ms." << std::endl;
 }
 
 Bitboard Ataques::get_ataques_bispo(Casa casa, Bitboard ocupadas) {

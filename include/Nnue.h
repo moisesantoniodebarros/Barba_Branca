@@ -1,0 +1,39 @@
+﻿#pragma once
+#include "nnue_format.h"
+#include <string>
+#include <vector>
+
+struct alignas(64) Accumulator {
+    int16_t values[kHiddenSize];
+};
+
+struct DirtyPiece {
+    int pieceType; // 0..5
+    int color;     // 0=Branco, 1=Preto
+    int square;    // 0..63
+    DirtyPiece() = default;
+    DirtyPiece(int p, int c, int s) : pieceType(p), color(c), square(s) {}
+};
+
+namespace NNUE {
+    bool Load(const std::string& path);
+
+    // Versões rápidas sem std::vector (stack)
+    void RefreshAccumulator(Accumulator& acc, const DirtyPiece* pieces, int n_pieces, int perspective, int king_sq);
+    void UpdateAccumulator(Accumulator& acc,
+        const DirtyPiece* added, int n_added,
+        const DirtyPiece* removed, int n_removed,
+        int perspective,
+        int king_sq);
+
+    // Versões antigas mantidas para compatibilidade (Teste 3 / Debug)
+    void RefreshAccumulator(Accumulator& acc, const std::vector<DirtyPiece>& pieces, int perspective, int king_sq);
+    void UpdateAccumulator(Accumulator& acc,
+        const std::vector<DirtyPiece>& added,
+        const std::vector<DirtyPiece>& removed,
+        int perspective,
+        int king_sq);
+
+    int Evaluate(const Accumulator& stm_acc, const Accumulator& nstm_acc);
+    int EvaluateEscalarDebug(const Accumulator& stm_acc, const Accumulator& nstm_acc, int& out_max_acc);
+}

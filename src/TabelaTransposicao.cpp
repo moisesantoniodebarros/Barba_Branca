@@ -108,3 +108,14 @@ const EntradaTT* TabelaTransposicao::ler(Bitboard chave) const {
 
     return nullptr;
 }
+
+
+int TabelaTransposicao::get_hashfull() const {
+    if (num_entradas == 0) return 0;
+    int ocupados = 0;
+    // Verifica as primeiras 1000 entradas para estimar o uso global
+    for (size_t i = 0; i < 1000 && i < num_entradas; ++i) {
+        if (tabela[i].chave_zobrist != 0) ocupados++;
+    }
+    return ocupados;
+}

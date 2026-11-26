@@ -2,148 +2,59 @@
 #define NOMINMAX
 
 #include "Avaliacao.h"
+#include "Nnue.h" // Inclui o novo sistema
+
 #include "AvaliacaoPeoes.h"
 #include "bit_utils.h"
 #include "ataques.h"
-#include "ataques_precalculados.h" 
-#include "Pesos.h" // <--- ESSENCIAL PARA OS NOVOS PESOS
-
+#include "ataques_precalculados.h"
+#include "Pesos.h"          // <--- Fundamental: Acesso à struct PESOS global
+#include "Zobrist.h"
+#include "bit_tabl.h"        // Para BitTabl::get_linha_entre
 #include <algorithm>
-#include <immintrin.h> 
+#include <immintrin.h>
 
 #ifdef _MSC_VER
 #include <intrin.h>
 #endif
 
+// Variável global para controle (pode manter se quiser alternar entre NNUE e Manual)
+bool usa_nnue = false;
+
 // =========================================================
-// DEFINIÇÕES LOCAIS E HELPERS
+// CONSTANTES LOCAIS E HELPERS (Estruturais, não pesos)
 // =========================================================
 
 constexpr Bitboard FILEIRA_2_LOC = 0x000000000000FF00ULL;
 constexpr Bitboard FILEIRA_7_LOC = 0x00FF000000000000ULL;
 
-// Máscaras de Coluna (Necessárias para avaliar Torres)
-constexpr Bitboard FileMasks[8] = {
+constexpr Bitboard FileMasksLocal[8] = {
     0x0101010101010101ULL, 0x0202020202020202ULL, 0x0404040404040404ULL, 0x0808080808080808ULL,
     0x1010101010101010ULL, 0x2020202020202020ULL, 0x4040404040404040ULL, 0x8080808080808080ULL
 };
 
-inline int espelhar(int sq) {
-    return sq ^ 56;
-}
+// Helper para espelhar índice para as pretas (flip vertical)
+inline int espelhar_local(int sq) { return sq ^ 56; }
 
-// =========================================================
-// 1. CONSTANTES E TABELAS (TUNING)
-// =========================================================
+// CENTRO clássico (d4,e4,d5,e5)
+constexpr Bitboard CENTRO_SIMPLES = (1ULL << to_u8(Casa::D4)) | (1ULL << to_u8(Casa::E4)) | (1ULL << to_u8(Casa::D5)) | (1ULL << to_u8(Casa::E5));
 
+// Pesos de Fase para Tapering (Definem quando é abertura/final)
+// Geralmente mantemos estático, pois define a estrutura da interpolação.
 const int Avaliacao::PesosFase[6] = { 0, 1, 1, 2, 4, 0 };
-
-const Termo Avaliacao::ValPecas[6] = {
-    { 100,  110 }, // Peão
-    { 320,  280 }, // Cavalo
-    { 330,  300 }, // Bispo
-    { 500,  550 }, // Torre
-    { 900,  950 }, // Dama
-    { 0,      0 }  // Rei
-};
-
-// Agora usamos PESOS em vez de ValPecas estático onde possível, 
-// mas mantemos a estrutura estática para inicialização se necessário.
-// A função avaliar() vai usar PESOS.
-
-const Termo Avaliacao::PstPeao[64] = {
-    {0, 0},  {0, 0},  {0, 0},  {0, 0},  {0, 0},  {0, 0},  {0, 0},  {0, 0},
-    {50, 50},{50, 50},{50, 50},{50, 50},{50, 50},{50, 50},{50, 50},{50, 50},
-    {10, 10},{10, 10},{20, 20},{30, 30},{30, 30},{20, 20},{10, 10},{10, 10},
-    {5,  5}, {5,  5}, {10, 20},{25, 40},{25, 40},{10, 20},{5,  5}, {5,  5},
-    {0,  10},{0,  10},{0,  20},{20, 40},{20, 40},{0,  20},{0,  10},{0,  10},
-    {5,  10},{-5, 10},{-10,20},{0,  30},{0,  30},{-10,20},{-5, 10},{5,  10},
-    {5,  10},{10, 10},{10, 10},{-20,20},{-20,20},{10, 10},{10, 10},{5,  10},
-    {0,  0}, {0,  0}, {0,  0}, {0,  0}, {0,  0}, {0,  0}, {0,  0}, {0,  0}
-};
-
-const Termo Avaliacao::PstCavalo[64] = {
-    {-50,-50},{-40,-40},{-30,-30},{-30,-30},{-30,-30},{-30,-30},{-40,-40},{-50,-50},
-    {-40,-40},{-20,-20},{  0,  0},{  0,  0},{  0,  0},{  0,  0},{-20,-20},{-40,-40},
-    {-30,-30},{  0,  0},{ 10, 10},{ 15, 15},{ 15, 15},{ 10, 10},{  0,  0},{-30,-30},
-    {-30,-30},{  5,  5},{ 15, 15},{ 20, 20},{ 20, 20},{ 15, 15},{  5,  5},{-30,-30},
-    {-30,-30},{  0,  0},{ 15, 15},{ 20, 20},{ 20, 20},{ 15, 15},{  0,  0},{-30,-30},
-    {-30,-30},{  5,  5},{ 10, 10},{ 15, 15},{ 15, 15},{ 10, 10},{  5,  5},{-30,-30},
-    {-40,-40},{-20,-20},{  0,  0},{  5,  5},{  5,  5},{  0,  0},{-20,-20},{-40,-40},
-    {-50,-50},{-40,-40},{-30,-30},{-30,-30},{-30,-30},{-30,-30},{-40,-40},{-50,-50}
-};
-
-const Termo Avaliacao::PstBispo[64] = {
-    {-20,-20},{-10,-10},{-10,-10},{-10,-10},{-10,-10},{-10,-10},{-10,-10},{-20,-20},
-    {-10,-10},{  0,  0},{  0,  0},{  0,  0},{  0,  0},{  0,  0},{  0,  0},{-10,-10},
-    {-10,-10},{  0,  0},{  5,  5},{ 10, 10},{ 10, 10},{  5,  5},{  0,  0},{-10,-10},
-    {-10,-10},{  5,  5},{  5,  5},{ 10, 10},{ 10, 10},{  5,  5},{  5,  5},{-10,-10},
-    {-10,-10},{  0,  0},{ 10, 10},{ 10, 10},{ 10, 10},{ 10, 10},{  0,  0},{-10,-10},
-    {-10,-10},{ 10, 10},{ 10, 10},{ 10, 10},{ 10, 10},{ 10, 10},{ 10, 10},{-10,-10},
-    {-10,-10},{  5,  5},{  0,  0},{  0,  0},{  0,  0},{  0,  0},{  5,  5},{-10,-10},
-    {-20,-20},{-10,-10},{-10,-10},{-10,-10},{-10,-10},{-10,-10},{-10,-10},{-20,-20}
-};
-
-const Termo Avaliacao::PstTorre[64] = {
-    { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0},
-    { 5,  5}, {10, 10}, {10, 10}, {10, 10}, {10, 10}, {10, 10}, {10, 10}, { 5,  5},
-    {-5, -5}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, {-5, -5},
-    {-5, -5}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, {-5, -5},
-    {-5, -5}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, {-5, -5},
-    {-5, -5}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, {-5, -5},
-    {-5, -5}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, { 0,  0}, {-5, -5},
-    { 0,  0}, { 0,  0}, { 0,  0}, { 5,  5}, { 5,  5}, { 0,  0}, { 0,  0}, { 0,  0}
-};
-
-const Termo Avaliacao::PstDama[64] = {
-    {-20,-20},{-10,-10},{-10,-10},{-5, -5}, {-5, -5},{-10,-10},{-10,-10},{-20,-20},
-    {-10,-10},{  0,  0},{  0,  0},{ 0,  0}, { 0,  0},{  0,  0},{  0,  0},{-10,-10},
-    {-10,-10},{  0,  0},{  5,  5},{ 5,  5}, { 5,  5},{  5,  5},{  0,  0},{-10,-10},
-    { -5, -5},{  0,  0},{  5,  5},{ 5,  5}, { 5,  5},{  5,  5},{  0,  0},{ -5, -5},
-    {  0,  0},{  0,  0},{  5,  5},{ 5,  5}, { 5,  5},{  5,  5},{  0,  0},{  0,  0},
-    {-10,-10},{  5,  5},{  5,  5},{ 5,  5}, { 5,  5},{  5,  5},{  5,  5},{-10,-10},
-    {-10,-10},{  0,  0},{  5,  5},{ 0,  0}, { 0,  0},{  5,  5},{  0,  0},{-10,-10},
-    {-20,-20},{-10,-10},{-10,-10},{-5, -5}, {-5, -5},{-10,-10},{-10,-10},{-20,-20}
-};
-
-const Termo Avaliacao::PstRei[64] = {
-    {-30, -50}, {-40, -40}, {-40, -30}, {-50, -20}, {-50, -20}, {-40, -30}, {-40, -40}, {-30, -50},
-    {-30, -30}, {-40, -20}, {-40, -10}, {-50,   0}, {-50,   0}, {-40, -10}, {-40, -20}, {-30, -30},
-    {-30, -30}, {-40, -10}, {-40,  20}, {-50,  30}, {-50,  30}, {-40,  20}, {-40, -10}, {-30, -30},
-    {-30, -30}, {-40, -10}, {-40,  30}, {-50,  40}, {-50,  40}, {-40,  30}, {-40, -10}, {-30, -30},
-    {-20, -30}, {-30, -10}, {-30,  30}, {-40,  40}, {-40,  40}, {-30,  30}, {-30, -10}, {-20, -30},
-    {-10, -30}, {-20, -10}, {-20,  20}, {-20,  30}, {-20,  30}, {-20,  20}, {-20, -10}, {-10, -30},
-    { 20, -30}, { 20, -10}, {  0,   0}, {  0,  10}, {  0,  10}, {  0,   0}, { 20, -10}, { 20, -30},
-    { 20, -50}, { 30, -30}, { 10, -30}, {  0, -30}, {  0, -30}, { 10, -30}, { 30, -30}, { 20, -50}
-};
-
-const Termo Avaliacao::MobilidadeCavalo[9] = {
-    {-20,-30}, {-15,-20}, {-10,-10}, {-5, -5}, { 0,  0}, { 5,  5}, { 10, 10}, { 15, 15}, { 20, 20}
-};
-const Termo Avaliacao::MobilidadeBispo[14] = {
-    {-20,-30}, {-15,-20}, {-10,-10}, {-5, -5}, { 0,  0}, { 5,  5}, { 10, 10}, { 15, 15}, { 20, 20}, {25, 25}, {30, 30}, {35, 35}, {40, 40}, {45, 45}
-};
-const Termo Avaliacao::MobilidadeTorre[15] = {
-    {-20,-30}, {-15,-20}, {-10,-10}, {-5, -5}, { 0,  0}, { 5,  5}, { 10, 10}, { 15, 15}, { 20, 20}, {25, 25}, {30, 30}, {35, 35}, {40, 40}, {45, 45}, {50, 50}
-};
-const Termo Avaliacao::MobilidadeDama[28] = {
-    {-20,-30}, {-15,-20}, {-10,-10}, {-5, -5}, {-5, -5}, { 0,  0}, {  0,  0}, {  5,  5}, {  5,  5},
-    { 10, 10}, { 10, 10}, { 15, 15}, {15, 15}, {20, 20}, {20, 20}, { 25, 25}, { 25, 25}, { 30, 30},
-    { 30, 30}, { 35, 35}, { 35, 35}, {40, 40}, {40, 40}, {45, 45}, { 45, 45}, { 50, 50}, { 50, 50}, { 50, 50}
-};
-
+const int Avaliacao::FASE_MAXIMA = 24;
 
 // =========================================================
-// 2. MOBILIDADE E SEGURANÇA
+// 2. MOBILIDADE 
 // =========================================================
 
 Termo Avaliacao::avaliar_mobilidade(const Tabuleiro& tab, Cor cor) {
-    Termo mob_score = { 0, 0 };
+    Termo mob_score = { 0,0 };
     Bitboard ocupadas = tab.get_ocupadas();
     Bitboard amigos = tab.get_pecas_por_cor(cor);
     Bitboard alvos = ~amigos;
 
-    // Cavalos
+    // --- Cavalos ---
     Bitboard cavalos = tab.get_pecas(cor, TipoPeca::Cavalo);
     while (cavalos) {
         Casa sq = bit_para_casa(cavalos);
@@ -151,14 +62,14 @@ Termo Avaliacao::avaliar_mobilidade(const Tabuleiro& tab, Cor cor) {
         Bitboard atks = ataques_cavalo_bb[to_u8(sq)] & alvos;
         int count = (int)_mm_popcnt_u64(atks);
 
-        // Aplica o fator de peso tunado (ex: PESOS.FatorMobilidadeCavalo)
-        Termo val = MobilidadeCavalo[count];
+        // Acesso dinâmico via PESOS
+        Termo val = PESOS.MobilidadeCavalo[count];
         val.mg = (val.mg * PESOS.FatorMobilidadeCavalo) / 100;
         val.eg = (val.eg * PESOS.FatorMobilidadeCavalo) / 100;
         mob_score += val;
     }
 
-    // Bispos
+    // --- Bispos ---
     Bitboard bispos = tab.get_pecas(cor, TipoPeca::Bispo);
     while (bispos) {
         Casa sq = bit_para_casa(bispos);
@@ -166,13 +77,13 @@ Termo Avaliacao::avaliar_mobilidade(const Tabuleiro& tab, Cor cor) {
         Bitboard atks = Ataques::get_ataques_bispo(sq, ocupadas) & alvos;
         int count = (int)_mm_popcnt_u64(atks);
 
-        Termo val = MobilidadeBispo[count];
+        Termo val = PESOS.MobilidadeBispo[count];
         val.mg = (val.mg * PESOS.FatorMobilidadeBispo) / 100;
         val.eg = (val.eg * PESOS.FatorMobilidadeBispo) / 100;
         mob_score += val;
     }
 
-    // Torres
+    // --- Torres ---
     Bitboard torres = tab.get_pecas(cor, TipoPeca::Torre);
     while (torres) {
         Casa sq = bit_para_casa(torres);
@@ -180,13 +91,13 @@ Termo Avaliacao::avaliar_mobilidade(const Tabuleiro& tab, Cor cor) {
         Bitboard atks = Ataques::get_ataques_torre(sq, ocupadas) & alvos;
         int count = (int)_mm_popcnt_u64(atks);
 
-        Termo val = MobilidadeTorre[count];
+        Termo val = PESOS.MobilidadeTorre[count];
         val.mg = (val.mg * PESOS.FatorMobilidadeTorre) / 100;
         val.eg = (val.eg * PESOS.FatorMobilidadeTorre) / 100;
         mob_score += val;
     }
 
-    // Damas
+    // --- Damas ---
     Bitboard damas = tab.get_pecas(cor, TipoPeca::Dama);
     while (damas) {
         Casa sq = bit_para_casa(damas);
@@ -194,7 +105,7 @@ Termo Avaliacao::avaliar_mobilidade(const Tabuleiro& tab, Cor cor) {
         Bitboard atks = Ataques::get_ataques_dama(sq, ocupadas) & alvos;
         int count = (int)_mm_popcnt_u64(atks);
 
-        Termo val = MobilidadeDama[count];
+        Termo val = PESOS.MobilidadeDama[count];
         val.mg = (val.mg * PESOS.FatorMobilidadeDama) / 100;
         val.eg = (val.eg * PESOS.FatorMobilidadeDama) / 100;
         mob_score += val;
@@ -203,18 +114,13 @@ Termo Avaliacao::avaliar_mobilidade(const Tabuleiro& tab, Cor cor) {
     return mob_score;
 }
 
-static const int TabelaPenalidadeRei[16] = {
-    0, 0, 10, 30, 70, 120, 180, 250, 350, 450, 600, 700, 800, 900, 900, 900
-};
-
-static const Termo PesoAtacante[6] = {
-    {0, 0}, {2, 1}, {2, 1}, {3, 2}, {5, 3}, {0, 0}
-};
+// =========================================================
+// SEGURANÇA DO REI
+// =========================================================
 
 Termo Avaliacao::avaliar_seguranca_rei(const Tabuleiro& tab, Cor cor) {
     Bitboard rei_bb = tab.get_pecas(cor, TipoPeca::Rei);
-    if (!rei_bb) return { 0, 0 };
-
+    if (!rei_bb) return { 0,0 };
     Casa casa_rei = bit_para_casa(rei_bb);
     if (casa_rei == Casa::CasaNula) return { 0,0 };
 
@@ -222,7 +128,7 @@ Termo Avaliacao::avaliar_seguranca_rei(const Tabuleiro& tab, Cor cor) {
     if (cor == Cor::Branco) zona_rei |= (zona_rei << 8);
     else                    zona_rei |= (zona_rei >> 8);
 
-    Termo penalidade = { 0, 0 };
+    Termo penalidade = { 0,0 };
     int contador_atacantes = 0;
     int peso_ataque = 0;
 
@@ -244,16 +150,18 @@ Termo Avaliacao::avaliar_seguranca_rei(const Tabuleiro& tab, Cor cor) {
 
             if (atk_bb & zona_rei) {
                 contador_atacantes++;
-                peso_ataque += PesoAtacante[t].mg;
-                if (atk_bb & rei_bb) peso_ataque += 3;
+                // Acesso dinâmico via PESOS
+                peso_ataque += PESOS.PesoAtacante[t].mg;
+                if (atk_bb & rei_bb) peso_ataque += 3; // Bônus fixo por check/ameaça direta
             }
         }
     }
 
     if (contador_atacantes > 1) {
         int indice = (std::min)(15, contador_atacantes * peso_ataque / 4);
-        penalidade.mg = TabelaPenalidadeRei[indice];
-        penalidade.eg = TabelaPenalidadeRei[indice] / 10;
+        // Acesso dinâmico via PESOS
+        penalidade.mg = PESOS.TabelaSegurancaRei[indice];
+        penalidade.eg = PESOS.TabelaSegurancaRei[indice] / 10;
     }
 
     Bitboard peoes_amigos = tab.get_pecas(cor, TipoPeca::Peao);
@@ -264,6 +172,95 @@ Termo Avaliacao::avaliar_seguranca_rei(const Tabuleiro& tab, Cor cor) {
     return { -penalidade.mg, -penalidade.eg };
 }
 
+// =========================================================
+// 3. DESENVOLVIMENTO / ABERTURA
+// =========================================================
+
+Termo Avaliacao::avaliar_desenvolvimento_e_abertura(const Tabuleiro& tab, Cor cor, int fase) {
+    Termo score = { 0,0 };
+
+    // Heurística de abertura
+    bool is_abertura = (fase > 14);
+
+    // --- 1) Penalidade dama precoce ---
+    Bitboard queens = tab.get_pecas(cor, TipoPeca::Dama);
+    if (is_abertura && queens) {
+        Casa qsq = bit_para_casa(queens);
+        if (!((cor == Cor::Branco && qsq == Casa::D1) || (cor == Cor::Preto && qsq == Casa::D8))) {
+            score.mg -= PESOS.PenalidadeDamaPrecoce;
+        }
+    }
+
+    // --- 2) Penalidade por bispo não desenvolvido ---
+    Bitboard bispos = tab.get_pecas(cor, TipoPeca::Bispo);
+    while (bispos) {
+        Casa sq = bit_para_casa(bispos);
+        pop_lsb(bispos);
+        if (is_abertura) {
+            if ((cor == Cor::Branco && (sq == Casa::C1 || sq == Casa::F1)) ||
+                (cor == Cor::Preto && (sq == Casa::C8 || sq == Casa::F8))) {
+                score.mg -= PESOS.PenalidadeBispoNaoDesenvolvido;
+            }
+        }
+    }
+
+    // --- 3) Torres desconectadas ---
+    Bitboard torres = tab.get_pecas(cor, TipoPeca::Torre);
+    int num_torres = (int)_mm_popcnt_u64(torres);
+    if (num_torres >= 2) {
+        Bitboard tmp = torres;
+        Casa t1 = Casa::CasaNula, t2 = Casa::CasaNula;
+        if (tmp) { t1 = bit_para_casa(tmp); pop_lsb(tmp); }
+        if (tmp) { t2 = bit_para_casa(tmp); pop_lsb(tmp); }
+
+        if (t1 != Casa::CasaNula && t2 != Casa::CasaNula) {
+            Bitboard between = BitTabl::get_linha_entre(t1, t2);
+            if (between && (between & tab.get_pecas_por_cor(cor))) {
+                score.mg -= PESOS.PenalidadeTorreDesconectada;
+            }
+        }
+    }
+
+    // --- 4) Penalidade por demora no roque ---
+    Casa casa_rei = tab.get_casa_rei(cor);
+    DireitosRoque dr = tab.get_direitos_roque();
+    bool tem_direito_roque = ((cor == Cor::Branco && (dr.branco_roque_curto || dr.branco_roque_longo)) ||
+        (cor == Cor::Preto && (dr.preto_roque_curto || dr.preto_roque_longo)));
+
+    if (is_abertura && tem_direito_roque) {
+        if ((cor == Cor::Branco && casa_rei == Casa::E1) || (cor == Cor::Preto && casa_rei == Casa::E8)) {
+            score.mg -= PESOS.PenalidadeRoqueAtrasado;
+        }
+    }
+
+    // --- 5) Cavalos na borda ---
+    Bitboard cavalos = tab.get_pecas(cor, TipoPeca::Cavalo);
+    Bitboard cavalos_na_borda = cavalos & (FileMasksLocal[0] | FileMasksLocal[7] | 0xFFULL | (0xFFULL << 56));
+    int n_cavalos_borda = (int)_mm_popcnt_u64(cavalos_na_borda);
+    score.mg -= n_cavalos_borda * PESOS.PenalidadeCavaloBorda;
+
+    // --- 6) Controle de centro ---
+    int atacantes_meus = 0;
+    Bitboard centro = CENTRO_SIMPLES;
+    for (int sq = 0; sq < 64; ++sq) {
+        if ((centro >> sq) & 1ULL) {
+            Bitboard atacantes = tab.get_atacantes_de(static_cast<Casa>(sq), cor, tab.get_ocupadas());
+            atacantes_meus += (int)_mm_popcnt_u64(atacantes);
+        }
+    }
+    score.mg += atacantes_meus * PESOS.BonusControleCentro;
+
+    return score;
+}
+
+// Termos adicionais placeholder
+Termo Avaliacao::avaliar_termos_adicionais(const Tabuleiro& tab, Cor cor, int fase) {
+    return { 0,0 };
+}
+
+// =========================================================
+// CALCULAR FASE (Para Tapered Evaluation)
+// =========================================================
 int Avaliacao::calcular_fase(const Tabuleiro& tab) {
     int fase = 0;
     fase += (int)_mm_popcnt_u64(tab.get_pecas(Cor::Branco, TipoPeca::Cavalo)) * PesosFase[1];
@@ -281,8 +278,33 @@ int Avaliacao::calcular_fase(const Tabuleiro& tab) {
 // FUNÇÃO AVALIAR PRINCIPAL
 // =========================================================
 
-int Avaliacao::avaliar(const Tabuleiro& tab) {
-    Termo score = { 0, 0 };
+
+int Avaliacao::avaliar(const Tabuleiro& tab) {    
+    /*
+    if (usa_nnue) {
+        // 1. Obtém o score absoluto (Perspectiva das Brancas)
+        int score_brancas = REDE_NEURAL.avaliar(tab);
+
+        // 2. Ajusta para a perspectiva de quem joga (Side to Move)
+        // Se for a vez das Pretas, invertemos o sinal.
+        if (tab.get_lado_a_jogar() == Cor::Preto) {
+            return -score_brancas;
+        }
+
+        return score_brancas;
+    }
+    */
+    if (usa_nnue) {
+        // A mágica agora acontece aqui. O Tabuleiro já tem os acumuladores atualizados.
+        // A função avaliar_nnue() (que adicionamos no Tabuleiro.h) chama NNUE::Evaluate
+        // usando os acumuladores internos.
+        return tab.avaliar_nnue();
+    }
+
+	int VP = 0;
+	int VB = 0;
+
+    Termo score = { 0,0 };
 
     Bitboard peoes_brancos = tab.get_pecas(Cor::Branco, TipoPeca::Peao);
     Bitboard peoes_pretos = tab.get_pecas(Cor::Preto, TipoPeca::Peao);
@@ -291,77 +313,96 @@ int Avaliacao::avaliar(const Tabuleiro& tab) {
     for (int t = 0; t < 6; ++t) {
         TipoPeca tipo = static_cast<TipoPeca>(t);
 
-        // -- BRANCAS --
+        // --- BRANCAS ---
         Bitboard bb = tab.get_pecas(Cor::Branco, tipo);
         while (bb) {
             Casa sq = bit_para_casa(bb);
             pop_lsb(bb);
 
-            // Usa PESOS para material
+            // Acesso via PESOS para Material e PST
             switch (tipo) {
-            case TipoPeca::Peao:   score += ValPecas[0]; break; // Peao (se quiser tunar depois, adicione em PESOS)
-            case TipoPeca::Cavalo: score += PESOS.ValCavalo; break;
-            case TipoPeca::Bispo:  score += PESOS.ValBispo;  break;
-            case TipoPeca::Torre:  score += PESOS.ValTorre;  break;
-            case TipoPeca::Dama:   score += PESOS.ValDama;   break;
-            default: break;
-            }
-
-            switch (tipo) {
-            case TipoPeca::Peao:   score += PstPeao[to_u8(sq)]; break;
-
+            case TipoPeca::Peao:
+				VB += PESOS.ValPeao.mg;
+                score += PESOS.ValPeao;
+                score += PESOS.PstPeao[to_u8(sq)];
+                break;
             case TipoPeca::Cavalo:
-                score += PstCavalo[to_u8(sq)];
-                // Posto Avançado Branco (Rank 4,5,6)
+                VB += PESOS.ValCavalo.mg;
+                score += PESOS.ValCavalo;
+                score += PESOS.PstCavalo[to_u8(sq)];
+                // Posto Avançado
                 if (to_u8(sq) >= 24 && to_u8(sq) <= 55) {
                     if (ataques_peao_bb[to_u8(Cor::Preto)][to_u8(sq)] & peoes_brancos) {
                         score += PESOS.CavaloPostoAvancado;
                     }
                 }
                 break;
-
-            case TipoPeca::Bispo:  score += PstBispo[to_u8(sq)]; break;
-
+            case TipoPeca::Bispo:
+                VB += PESOS.ValBispo.mg;
+                score += PESOS.ValBispo;
+                score += PESOS.PstBispo[to_u8(sq)];
+                break;
             case TipoPeca::Torre:
-                score += PstTorre[to_u8(sq)];
-                // Coluna Aberta?
+				VB += PESOS.ValTorre.mg;
+                score += PESOS.ValTorre;
+                score += PESOS.PstTorre[to_u8(sq)];
                 {
                     int file = to_u8(sq) % 8;
-                    if (!(FileMasks[file] & peoes_brancos)) {
-                        if (!(FileMasks[file] & peoes_pretos)) score += PESOS.TorreColunaAberta;
+                    if (!(FileMasksLocal[file] & peoes_brancos)) {
+                        if (!(FileMasksLocal[file] & peoes_pretos)) score += PESOS.TorreColunaAberta;
                         else score += PESOS.TorreColunaSemiAberta;
                     }
                 }
                 break;
-
-            case TipoPeca::Dama:   score += PstDama[to_u8(sq)]; break;
-            case TipoPeca::Rei:    score += PstRei[to_u8(sq)]; break;
+            case TipoPeca::Dama:
+				VB += PESOS.ValDama.mg;
+                score += PESOS.ValDama;
+                score += PESOS.PstDama[to_u8(sq)];
+                break;
+            case TipoPeca::Rei:
+				VB += PESOS.ValDama.mg;
+                score += PESOS.PstRei[to_u8(sq)];
+                break;
             default: break;
             }
-        }
+        }        
 
-        // -- PRETAS --
+        // --- PRETAS ---
         bb = tab.get_pecas(Cor::Preto, tipo);
         while (bb) {
             Casa sq = bit_para_casa(bb);
             pop_lsb(bb);
 
+            // Acesso via PESOS (subtraindo)
             switch (tipo) {
-            case TipoPeca::Peao:   score = score - ValPecas[0]; break;
-            case TipoPeca::Cavalo: score = score - PESOS.ValCavalo; break;
-            case TipoPeca::Bispo:  score = score - PESOS.ValBispo;  break;
-            case TipoPeca::Torre:  score = score - PESOS.ValTorre;  break;
-            case TipoPeca::Dama:   score = score - PESOS.ValDama;   break;
+            case TipoPeca::Peao:  
+				VP += PESOS.ValPeao.mg;
+                score = score - PESOS.ValPeao; break;
+            case TipoPeca::Cavalo: 
+				VP += PESOS.ValCavalo.mg;
+                score = score - PESOS.ValCavalo; break;
+            case TipoPeca::Bispo: 
+				VP += PESOS.ValBispo.mg;
+                score = score - PESOS.ValBispo;  break;
+            case TipoPeca::Torre: 
+				VP += PESOS.ValTorre.mg;
+                score = score - PESOS.ValTorre;  break;
+            case TipoPeca::Dama:
+				VP += PESOS.ValDama.mg;
+                score = score - PESOS.ValDama;   break;
+			case TipoPeca::Rei:
+                VP += PESOS.ValDama.mg;
+				break;
             default: break;
             }
 
-            int idx = espelhar(to_u8(sq));
+            // PST Espelhado
+            int idx = espelhar_local(to_u8(sq));
             switch (tipo) {
-            case TipoPeca::Peao:   score = score - PstPeao[idx]; break;
+            case TipoPeca::Peao:   score = score - PESOS.PstPeao[idx]; break;
 
             case TipoPeca::Cavalo:
-                score = score - PstCavalo[idx];
-                // Posto Avançado Preto (Rank 5,4,3)
+                score = score - PESOS.PstCavalo[idx];
                 if (to_u8(sq) >= 16 && to_u8(sq) <= 47) {
                     if (ataques_peao_bb[to_u8(Cor::Branco)][to_u8(sq)] & peoes_pretos) {
                         score = score - PESOS.CavaloPostoAvancado;
@@ -369,21 +410,21 @@ int Avaliacao::avaliar(const Tabuleiro& tab) {
                 }
                 break;
 
-            case TipoPeca::Bispo:  score = score - PstBispo[idx]; break;
+            case TipoPeca::Bispo:  score = score - PESOS.PstBispo[idx]; break;
 
             case TipoPeca::Torre:
-                score = score - PstTorre[idx];
+                score = score - PESOS.PstTorre[idx];
                 {
                     int file = to_u8(sq) % 8;
-                    if (!(FileMasks[file] & peoes_pretos)) {
-                        if (!(FileMasks[file] & peoes_brancos)) score = score - PESOS.TorreColunaAberta;
+                    if (!(FileMasksLocal[file] & peoes_pretos)) {
+                        if (!(FileMasksLocal[file] & peoes_brancos)) score = score - PESOS.TorreColunaAberta;
                         else score = score - PESOS.TorreColunaSemiAberta;
                     }
                 }
                 break;
 
-            case TipoPeca::Dama:   score = score - PstDama[idx]; break;
-            case TipoPeca::Rei:    score = score - PstRei[idx]; break;
+            case TipoPeca::Dama:   score = score - PESOS.PstDama[idx]; break;
+            case TipoPeca::Rei:    score = score - PESOS.PstRei[idx]; break;
             default: break;
             }
         }
@@ -391,38 +432,45 @@ int Avaliacao::avaliar(const Tabuleiro& tab) {
 
     // --- PAR DE BISPOS ---
     if ((int)_mm_popcnt_u64(tab.get_pecas(Cor::Branco, TipoPeca::Bispo)) >= 2) score += PESOS.BonusParDeBispos;
-    if ((int)_mm_popcnt_u64(tab.get_pecas(Cor::Preto, TipoPeca::Bispo)) >= 2)  score = score - PESOS.BonusParDeBispos;
+    if ((int)_mm_popcnt_u64(tab.get_pecas(Cor::Preto, TipoPeca::Bispo)) >= 2) score = score - PESOS.BonusParDeBispos;
 
-    // 2. Mobilidade (Usando PESOS dentro da função agora)
+    // --- MOBILIDADE ---
     score += avaliar_mobilidade(tab, Cor::Branco);
     score = score - avaliar_mobilidade(tab, Cor::Preto);
 
-    // 3. Segurança do Rei
+    // --- SEGURANÇA DO REI ---
     score += avaliar_seguranca_rei(tab, Cor::Branco);
     score = score - avaliar_seguranca_rei(tab, Cor::Preto);
 
-    // 4. Estrutura de Peões
+    // --- ESTRUTURA DE PEÕES ---
+    // (Assume que AvaliacaoPeoes::avaliar também foi atualizada ou usa lógica interna de peões)
     Termo score_peoes = AvaliacaoPeoes::avaliar(tab);
     score += score_peoes;
 
-    // --- PENALIDADE DE DAMA PRECOCE ---
+    // --- DESENVOLVIMENTO E ABERTURA ---
     int fase = calcular_fase(tab);
+    score += avaliar_desenvolvimento_e_abertura(tab, Cor::Branco, fase);
+    score = score - avaliar_desenvolvimento_e_abertura(tab, Cor::Preto, fase);
 
-    if (fase > 15) {
-        Bitboard dama_b = tab.get_pecas(Cor::Branco, TipoPeca::Dama);
-        if (dama_b && !(dama_b & (1ULL << to_u8(Casa::D1)))) {
-            score.mg -= PESOS.PenalidadeDamaPrecoce; // Usa valor do SPSA
-        }
+    score += avaliar_termos_adicionais(tab, Cor::Branco, fase);
+    score = score - avaliar_termos_adicionais(tab, Cor::Preto, fase);
 
-        Bitboard dama_p = tab.get_pecas(Cor::Preto, TipoPeca::Dama);
-        if (dama_p && !(dama_p & (1ULL << to_u8(Casa::D8)))) {
-            score.mg += PESOS.PenalidadeDamaPrecoce;
-        }
-    }
-
-    // 5. Interpolação
+    // 5. Interpolação (Tapered Evaluation)
+    // MG * fase + EG * (24 - fase)
     int pontuacao_final = (score.mg * fase + score.eg * (FASE_MAXIMA - fase)) / FASE_MAXIMA;
+
+    // Ajuste leve de centering
     pontuacao_final += 10;
+    /*
+    // --- NOVO DEBUG (Coloque isso LOGO ANTES do return) ---
+    static int contador_debug = 0;
+    if (contador_debug++ % 2000 == 0) { // Aumentei para 2000 para poluir menos
+        std::cout << "DEBUG: PesoCavalo=" << PESOS.ValCavalo.mg
+            << " | ScoreCalculado=" << pontuacao_final
+            << " | FEN=" << tab.gerar_fen() << std::endl;
+    }
+    // -----------------------------------------------------
+    */   
 
     return (tab.get_lado_a_jogar() == Cor::Branco) ? pontuacao_final : -pontuacao_final;
 }

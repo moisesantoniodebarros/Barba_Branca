@@ -58,7 +58,7 @@ namespace {
     void calcular_cravadas(const Tabuleiro& tab, Bitboard& pecas_cravadas, Bitboard mascara_cravada[64]) {
         pecas_cravadas = 0ULL;
         // Zera o array de máscaras (opcional se o chamador garantir limpeza, mas seguro aqui)
-        for (int i = 0; i < 64; ++i) mascara_cravada[i] = 0ULL;
+        //for (int i = 0; i < 64; ++i) mascara_cravada[i] = 0ULL;
 
         constexpr Cor THEM = (US == Cor::Branco ? Cor::Preto : Cor::Branco);
 
@@ -167,45 +167,28 @@ namespace {
             }
 
             // --- EN PASSANT ---
-            // --- EN PASSANT ---
-            if (ep_sq != Casa::CasaNula) {              
-
-                // Verifica se o ataque do peão atinge a casa EP e se EP está dentro da máscara alvo
-                if (ataques & (1ULL << to_u8(ep_sq))) {                   
-
-                    // calcula a casa do peão que será capturado via en-passant
+            if (ep_sq != Casa::CasaNula) {
+                if (ataques & (1ULL << to_u8(ep_sq))) {
                     Casa cap_sq = (US == Cor::Branco) ? static_cast<Casa>(to_u8(ep_sq) - 8)
                         : static_cast<Casa>(to_u8(ep_sq) + 8);
 
-                    // Simulação robusta: remova o peão de 'de', remova o peão capturado em cap_sq,
-                    // e coloque o peão atacante em ep_sq.
-                    Bitboard ocupadas_sim = tab.get_ocupadas();
-                    ocupadas_sim &= ~(1ULL << to_u8(de));       // remove o peão que se move
-                    ocupadas_sim &= ~(1ULL << to_u8(cap_sq));   // remove o peão capturado (estava em cap_sq)
-                    ocupadas_sim |= (1ULL << to_u8(ep_sq));    // coloca o peão em ep_sq
+                    // Se o rei estiver em xeque, EP só é legal se bloquear em ep_sq ou capturar o atacante em cap_sq
+                    Bitboard ep_resolve_mask = (1ULL << to_u8(ep_sq)) | (1ULL << to_u8(cap_sq));
+                    if (mask_alvo & ep_resolve_mask) {
+                        Bitboard ocupadas_sim = tab.get_ocupadas();
+                        ocupadas_sim &= ~(1ULL << to_u8(de));
+                        ocupadas_sim &= ~(1ULL << to_u8(cap_sq));
+                        ocupadas_sim |= (1ULL << to_u8(ep_sq));
 
-                    // Checa se o rei do lado que move ficou em cheque após a simulação
-                    Casa rei_sq = tab.get_casa_rei(US);
+                        Casa rei_sq = tab.get_casa_rei(US);
+                        Bitboard inimigos_torres_damas = tab.get_pecas(THEM, TipoPeca::Torre) | tab.get_pecas(THEM, TipoPeca::Dama);
+                        Bitboard ataques_torre = Ataques::get_ataques_torre(rei_sq, ocupadas_sim);
+                        Bitboard inimigos_bispos_damas = tab.get_pecas(THEM, TipoPeca::Bispo) | tab.get_pecas(THEM, TipoPeca::Dama);
+                        Bitboard ataques_bispo = Ataques::get_ataques_bispo(rei_sq, ocupadas_sim);
 
-                    // Verifica ataques de torre/linha (torre + dama)
-                    Bitboard inimigos_torres_damas = tab.get_pecas(THEM, TipoPeca::Torre) | tab.get_pecas(THEM, TipoPeca::Dama);
-                    Bitboard ataques_torre = Ataques::get_ataques_torre(rei_sq, ocupadas_sim);
-
-                    // Verifica ataques de bispo/diagonal (bispo + dama)
-                    Bitboard inimigos_bispos_damas = tab.get_pecas(THEM, TipoPeca::Bispo) | tab.get_pecas(THEM, TipoPeca::Dama);
-                    Bitboard ataques_bispo = Ataques::get_ataques_bispo(rei_sq, ocupadas_sim);
-
-                    bool rei_em_xeque = false;
-                    if ((ataques_torre & inimigos_torres_damas) || (ataques_bispo & inimigos_bispos_damas)) {
-                        rei_em_xeque = true;                        
-                    }
-
-                    // Se rei NÃO estiver em xeque após a simulação, então EP é legal
-                    if (!rei_em_xeque) {
-                        add_lance(lista, de, ep_sq, MovimentoFlag::EnPassant | MovimentoFlag::Captura, TipoPeca::Peao);                        
-                    }
-                    else {
-                        
+                        if (!((ataques_torre & inimigos_torres_damas) || (ataques_bispo & inimigos_bispos_damas))) {
+                            add_lance(lista, de, ep_sq, MovimentoFlag::EnPassant | MovimentoFlag::Captura, TipoPeca::Peao);
+                        }
                     }
                 }
             }
@@ -237,7 +220,7 @@ namespace {
                     }
 
                     // Avanço Duplo
-                    if (((1ULL << to_u8(de)) & FILEIRA_INICIO) && viavel_um) { // Só tenta se o primeiro passo foi possível (caminho livre)
+                    if (((1ULL << to_u8(de)) & FILEIRA_INICIO) /*&& viavel_um*/) { // Só tenta se o primeiro passo foi possível (caminho livre)
                         Casa para_dois = (US == Cor::Branco) ? static_cast<Casa>(to_u8(de) + 16)
                             : static_cast<Casa>(to_u8(de) - 16);
                         if ((1ULL << to_u8(para_dois)) & vazias) {
@@ -248,6 +231,20 @@ namespace {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+        else {
+            // Na Quiescence Search: gera promoções silenciosas a Dama
+            for (Bitboard b = (peoes & FILEIRA_PROMOCAO); b; pop_lsb(b)) {
+                Casa de = bit_para_casa(b);
+                Casa para_um = (US == Cor::Branco) ? static_cast<Casa>(to_u8(de) + 8)
+                    : static_cast<Casa>(to_u8(de) - 8);
+
+                if ((1ULL << to_u8(para_um)) & vazias & mask_alvo) {
+                    if (!((1ULL << to_u8(de)) & pin_bb) || (pin_masks[to_u8(de)] & (1ULL << to_u8(para_um)))) {
+                        lista.emplace_back(de, para_um, MovimentoFlag::Promocao, TipoPeca::Dama, TipoPeca::NUM_TIPOS);
                     }
                 }
             }

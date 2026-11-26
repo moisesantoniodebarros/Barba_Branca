@@ -59,6 +59,11 @@ public:
      */
     const EntradaTT* ler(Bitboard chave) const;
 
+    /**
+     * @brief Retorna o preenchimento da tabela em permille (0-1000).
+     */
+    int get_hashfull() const; 
+
 private:
     std::vector<EntradaTT> tabela;
     size_t num_entradas = 0;

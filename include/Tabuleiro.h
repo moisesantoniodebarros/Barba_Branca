@@ -5,7 +5,10 @@
 
 #include "tipos.h"
 #include "movimento.h" // Inclui a definição de Movimento
+#include "nnue.h"
+
 #include <string>
+#include <vector>
 
 /**
  * @struct EstadoTabuleiro
@@ -19,6 +22,8 @@ struct EstadoTabuleiro {
     u8 permissoes_roque;
     u8 contador_regra50;
     // A peça capturada já está no objeto Movimento, então não precisamos duplicá-la aqui.
+
+    Accumulator acumuladores_salvos[2];
 };
 
 
@@ -40,7 +45,10 @@ public:
      * @brief Configura o tabuleiro a partir de uma string FEN (Forsyth-Edwards Notation).
      * @param[in] fen_string A string FEN que descreve a posição.
      */
-    void set_from_fen(const std::string& fen_string);
+    bool set_from_fen(const std::string& fen_string);
+
+    // GERA A STRING FEN DA POSIÇÃO ATUAL
+    std::string gerar_fen() const;
 
     // --- Acesso ao Estado (Getters) ---
 
@@ -140,7 +148,32 @@ public:
      */
     Bitboard get_atacantes_de(Casa casa, Cor cor_atacante, Bitboard ocupadas) const;
 
+    /**
+     * @brief Executa um "Lance Nulo" (Passa a vez).
+     * @details Usado na heurística de Null Move Pruning. Muda o lado, zera EP, atualiza hash.
+     */
+    void fazer_lance_nulo(EstadoTabuleiro& st);
 
+    /**
+     * @brief Desfaz o Lance Nulo.
+     */
+    void desfazer_lance_nulo(const EstadoTabuleiro& st);
+
+    /**
+     * @brief Verifica se o lado possui peças maiores (Cavalo, Bispo, Torre, Dama).
+     * @details Vital para evitar Null Move em finais de peões (Zugzwang).
+     */
+    bool tem_pecas_nao_peao(Cor cor) const;
+
+    int avaliar_nnue() const;
+
+    int avaliar_nnue_escalar_debug(int& out_max_acc) const;
+
+    bool tem_material_insuficiente() const;
+
+#ifndef NDEBUG
+    void validar_tabuleiro(const std::string& contexto, const Movimento* mov = nullptr) const;
+#endif
 
 private:
     // --- Membros Privados (Estado Interno do Tabuleiro) ---
@@ -172,6 +205,15 @@ private:
 
     // Chave de Zobrist para a posição atual.
     Bitboard chave_zobrist;
+
+    char peca_para_char(Peca p) const;
+
+    // Acumuladores Atuais (Cache da Rede) ---
+    Accumulator acumuladores[2]; // [0]=Branco, [1]=Preto
+
+    // Helper para converter tipos do seu motor para o formato da rede
+    void atualizar_acumuladores_do_zero();
+
 };
 
 #endif // TABULEIRO_H
