@@ -24,7 +24,19 @@ namespace NNUE {
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open()) return false;
         file.read(reinterpret_cast<char*>(&g_Network), sizeof(NetworkWeights));
-        if (file.fail() || g_Network.magic != kMagic) return false;
+        if (file.gcount() != static_cast<std::streamsize>(sizeof(NetworkWeights)) ||
+            g_Network.magic != kMagic) {
+            return false;
+        }
+        g_Loaded = true;
+        return true;
+    }
+
+    bool LoadFromMemory(const void* data, size_t size) {
+        if (!data || size != sizeof(NetworkWeights)) return false;
+        const uint32_t magic = *reinterpret_cast<const uint32_t*>(data);
+        if (magic != kMagic) return false;
+        std::memcpy(&g_Network, data, sizeof(NetworkWeights));
         g_Loaded = true;
         return true;
     }

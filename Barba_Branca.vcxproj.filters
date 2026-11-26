@@ -72,6 +72,9 @@
     <ClInclude Include="include\nnue_format.h">
       <Filter>Arquivos de Cabeçalho</Filter>
     </ClInclude>
+    <ClInclude Include="include\resource.h">
+      <Filter>Arquivos de Cabeçalho</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Barba_Branca.cpp">
@@ -132,8 +135,14 @@
     <None Include="include\dataset.epd" />
     <None Include="Barba_Branca\x64\Release\dataset.epd" />
     <None Include="dataset.epd" />
+    <None Include="docs\LINHA_DO_TEMPO_REDES.md" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="pesos.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Barba_Branca.rc">
+      <Filter>Arquivos de Recurso</Filter>
+    </ResourceCompile>
   </ItemGroup>
 </Project>

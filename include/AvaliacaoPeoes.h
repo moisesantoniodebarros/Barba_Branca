@@ -20,8 +20,7 @@ public:
     static Termo avaliar(const Tabuleiro& tab);
 
 private:
-    static EntradaPawnHash tabela[PAWN_HASH_SIZE];
-
+    
     static Bitboard calcular_hash_peoes(const Tabuleiro& tab);
     static Termo avaliar_lado(const Tabuleiro& tab, Cor cor, Bitboard nossos, Bitboard inimigos);
 };

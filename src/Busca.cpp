@@ -11,12 +11,14 @@
 #include <cstring>
 #include <chrono>
 #include <sstream>
+#include <thread>
 
 // =========================================================
 // 1. CONSTANTES E TABELAS
 // =========================================================
 
 constexpr int VALOR_MATE = 30000;
+constexpr int MAX_PLY_SAFE = (MAX_PROFUNDIDADE_BUSCA < 96) ? MAX_PROFUNDIDADE_BUSCA : 96;
 constexpr int MATE_IN_MAX_PLY = VALOR_MATE - MAX_PROFUNDIDADE_BUSCA;
 constexpr int INFINITO_LOCAL = 32000;
 
@@ -34,6 +36,33 @@ static void init_lmr_table() {
     }
     inicializada = true;
 }
+
+struct SearchWorker {
+    int id = 0;
+    uint64_t nodes_local = 0;
+    uint64_t nodes_flushed = 0;
+
+    Bitboard busca_stack[MAX_PROFUNDIDADE_BUSCA]{};
+    Movimento killer_moves[MAX_PROFUNDIDADE_BUSCA][2]{};
+    int history_moves[2][64][64]{};
+
+    Movimento pv_table[MAX_PROFUNDIDADE_BUSCA][MAX_PROFUNDIDADE_BUSCA]{};
+    int pv_length[MAX_PROFUNDIDADE_BUSCA]{};
+
+    void limpar_tudo() {
+        std::memset(history_moves, 0, sizeof(history_moves));
+        limpar_busca();
+    }
+
+    void limpar_busca() {
+        nodes_local = 0;
+        nodes_flushed = 0;
+        for (int i = 0; i < MAX_PROFUNDIDADE_BUSCA; ++i) {
+            killer_moves[i][0] = killer_moves[i][1] = Movimento();
+            pv_length[i] = 0;
+        }
+    }
+};
 
 static inline Cor lado_oposto(Cor c) {
     return (c == Cor::Branco) ? Cor::Preto : Cor::Branco;
@@ -249,16 +278,13 @@ private:
 
     int calcular_score(const Movimento& m, const Tabuleiro& tab, const Movimento& tt_move,
         const Movimento& k1, const Movimento& k2, const int hist_lado[64][64]) {
-        // 1. Lance da TT
         if (tt_move.de != tt_move.para && m == tt_move) return 20000000;
 
-        // 2. Promoção a Dama
         if ((m.flag & MovimentoFlag::Promocao) == MovimentoFlag::Promocao && m.peca_promocao == TipoPeca::Dama) {
             int bonus = (m.peca_capturada != TipoPeca::NUM_TIPOS) ? get_val(m.peca_capturada) : 0;
             return 15000000 + bonus;
         }
 
-        // 3. Capturas (MVV-LVA + SEE apenas quando agressor > vitima)
         if (m.peca_capturada != TipoPeca::NUM_TIPOS) {
             int vitima = get_val(m.peca_capturada);
             int agressor = get_val(tipo_da_peca(tab.get_peca_em(m.de)));
@@ -268,16 +294,13 @@ private:
                 return 10000000 + mvv_lva;
             }
             else {
-                // Captura perdedora vai abaixo dos Killers e do Histórico
                 return -100000 + mvv_lva;
             }
         }
 
-        // 4. Killer Moves
         if (k1.de != k1.para && m == k1) return 8000000;
         if (k2.de != k2.para && m == k2) return 7000000;
 
-        // 5. Histórico acumulado
         return hist_lado[to_u8(m.de)][to_u8(m.para)];
     }
 
@@ -296,28 +319,104 @@ private:
 };
 
 // =========================================================
-// 4. MECANISMO DE BUSCA PRINCIPAL
+// 4. MECANISMO DE BUSCA PRINCIPAL (LAZY SMP)
 // =========================================================
 
 Busca::Busca()
-    : tt(64), nodes(0), tempo_limite_ms(0), tempo_soft_ms(0),
-    stop_flag(nullptr), busca_infinita(false), ptr_historico(nullptr)
+    : tt(64)
 {
     init_lmr_table();
+    set_threads(1);
     limpar_memoria();
+}
+
+Busca::~Busca() = default;
+
+void Busca::set_threads(int n) {
+    n = std::clamp(n, 1, 64);
+    int atual = static_cast<int>(workers.size());
+    if (n == atual) return;
+
+    if (n < atual) {
+        workers.resize(n);
+    }
+    else {
+        for (int i = atual; i < n; ++i) {
+            auto w = std::make_unique<SearchWorker>();
+            w->id = i;
+            w->limpar_tudo();
+            workers.push_back(std::move(w));
+        }
+    }
+}
+
+void Busca::redimensionar_tt(size_t tamanho_mb) {
+    tt.redimensionar(tamanho_mb);
 }
 
 void Busca::limpar_memoria() {
     tt.limpar();
-    std::memset(history_moves, 0, sizeof(history_moves));
-    for (int i = 0; i < MAX_PROFUNDIDADE_BUSCA; ++i) {
-        killer_moves[i][0] = killer_moves[i][1] = Movimento();
-        pv_length[i] = 0;
+    for (auto& w : workers) {
+        w->limpar_tudo();
+    }
+}
+
+void Busca::executar_worker_auxiliar(int worker_id, Tabuleiro tab_local, int profundidade_max) {
+    SearchWorker& w = *workers[worker_id];
+    w.limpar_busca();
+
+    int ultimo_score = 0;
+
+    for (int depth = 1; depth <= profundidade_max; ++depth) {
+        if (stop_flag->load(std::memory_order_relaxed)) break;
+
+        // Diversificação Lazy SMP: parte dos helpers avança 1 ply antes para popular a TT
+        if (depth >= 4 && ((depth + worker_id) % 2 == 0)) continue;
+
+        if (depth < 6) {
+            ultimo_score = alphabeta(w, tab_local, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+        }
+        else {
+            int delta = 30 + (worker_id % 4) * 5;
+            int alpha = std::max(-INFINITO_LOCAL, ultimo_score - delta);
+            int beta = std::min(INFINITO_LOCAL, ultimo_score + delta);
+
+            while (true) {
+                int score = alphabeta(w, tab_local, depth, alpha, beta, 0, false, true);
+                if (stop_flag->load(std::memory_order_relaxed)) break;
+
+                if (score <= alpha) {
+                    beta = (alpha + beta) / 2;
+                    alpha = std::max(-INFINITO_LOCAL, alpha - delta);
+                    delta += delta;
+                }
+                else if (score >= beta) {
+                    beta = std::min(INFINITO_LOCAL, beta + delta);
+                    delta += delta;
+                }
+                else {
+                    ultimo_score = score;
+                    break;
+                }
+
+                if (delta > 300) {
+                    ultimo_score = alphabeta(w, tab_local, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+                    break;
+                }
+            }
+        }
+    }
+
+    if (w.nodes_local > w.nodes_flushed) {
+        total_nodes.fetch_add(w.nodes_local - w.nodes_flushed, std::memory_order_relaxed);
+        w.nodes_flushed = w.nodes_local;
     }
 }
 
 void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int tempo_alvo_ms,
     std::atomic<bool>& parar, const std::vector<Bitboard>& historico, int tempo_hard_ms) {
+
+    if (workers.empty()) set_threads(1);
 
     stop_flag = &parar;
     stop_flag->store(false);
@@ -327,25 +426,33 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
     tempo_soft_ms = tempo_alvo_ms;
     tempo_limite_ms = (tempo_hard_ms > tempo_alvo_ms) ? tempo_hard_ms : tempo_alvo_ms;
     tempo_inicio = std::chrono::steady_clock::now();
-    nodes = 0;
+    total_nodes.store(0, std::memory_order_relaxed);
     tempo_ultimo_reporte = 0;
 
     tt.nova_busca();
 
-    for (int i = 0; i < MAX_PROFUNDIDADE_BUSCA; ++i) {
-        killer_moves[i][0] = killer_moves[i][1] = Movimento();
-        pv_length[i] = 0;
+    SearchWorker& w0 = *workers[0];
+    w0.limpar_busca();
+
+    // Dispara threads auxiliares (Lazy SMP) se Threads > 1
+    std::vector<std::thread> helper_threads;
+    const int num_workers = static_cast<int>(workers.size());
+    if (num_workers > 1) {
+        helper_threads.reserve(num_workers - 1);
+        for (int i = 1; i < num_workers; ++i) {
+            helper_threads.emplace_back(&Busca::executar_worker_auxiliar, this, i, tab, profundidade_max);
+        }
     }
 
     Movimento best_move_root = Movimento();
     int ultimo_score_completo = 0;
 
-    // Iterative Deepening
+    // Iterative Deepening na Thread 0
     for (int depth = 1; depth <= profundidade_max; ++depth) {
         int score = 0;
 
         if (depth < 6) {
-            score = alphabeta(tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+            score = alphabeta(w0, tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
         }
         else {
             int delta = 30;
@@ -353,8 +460,8 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
             int beta = std::min(INFINITO_LOCAL, ultimo_score_completo + delta);
 
             while (true) {
-                score = alphabeta(tab, depth, alpha, beta, 0, false, true);
-                if (stop_flag->load()) break;
+                score = alphabeta(w0, tab, depth, alpha, beta, 0, false, true);
+                if (stop_flag->load(std::memory_order_relaxed)) break;
 
                 if (score <= alpha) {
                     beta = (alpha + beta) / 2;
@@ -370,27 +477,29 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
                 }
 
                 if (delta > 300) {
-                    score = alphabeta(tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+                    score = alphabeta(w0, tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
                     break;
                 }
             }
         }
 
-        if (stop_flag->load() || verificar_parada()) {
+        if (stop_flag->load(std::memory_order_relaxed) || verificar_parada()) {
             break;
         }
 
-        if (pv_length[0] <= 0) {
-            pv_length[0] = extrair_pv_da_tt(tab, depth);
+        if (w0.pv_length[0] <= 0) {
+            w0.pv_length[0] = extrair_pv_da_tt(w0, tab, depth);
         }
 
         Movimento novo_best = Movimento();
-        if (pv_length[0] > 0) {
-            novo_best = pv_table[0][0];
+        if (w0.pv_length[0] > 0) {
+            novo_best = w0.pv_table[0][0];
         }
         else {
-            const EntradaTT* e = tt.ler(tab.get_chave_zobrist());
-            if (e && e->melhor_lance.de != e->melhor_lance.para) novo_best = e->melhor_lance;
+            EntradaTT e;
+            if (tt.ler(tab.get_chave_zobrist(), e) && e.melhor_lance.de != e.melhor_lance.para) {
+                novo_best = e.melhor_lance;
+            }
         }
 
         bool instavel = (depth >= 5) &&
@@ -402,17 +511,24 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
             best_move_root = novo_best;
         }
 
+        if (w0.nodes_local > w0.nodes_flushed) {
+            total_nodes.fetch_add(w0.nodes_local - w0.nodes_flushed, std::memory_order_relaxed);
+            w0.nodes_flushed = w0.nodes_local;
+        }
+
         long long tempo_gasto = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - tempo_inicio).count();
-        long long nps = (tempo_gasto > 0) ? (nodes * 1000 / tempo_gasto) : 0;
+        uint64_t nos_agora = total_nodes.load(std::memory_order_relaxed);
+        long long nps = (tempo_gasto > 0) ? static_cast<long long>(nos_agora * 1000ULL / static_cast<uint64_t>(tempo_gasto)) : 0;
 
         std::cout << "info depth " << depth
             << " score " << formatar_score_uci(ultimo_score_completo)
-            << " nodes " << nodes
+            << " nodes " << nos_agora
             << " nps " << nps
+            << " hashfull " << tt.get_hashfull()
             << " time " << tempo_gasto
             << " pv ";
-        for (int i = 0; i < pv_length[0]; ++i) std::cout << pv_table[0][i].to_uci_string() << " ";
+        for (int i = 0; i < w0.pv_length[0]; ++i) std::cout << w0.pv_table[0][i].to_uci_string() << " ";
         std::cout << std::endl;
 
         if (std::abs(ultimo_score_completo) > MATE_IN_MAX_PLY) {
@@ -420,13 +536,18 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
             if (dist <= depth) break;
         }
 
-        // Soft Limit: evita iniciar nova iteração se o tempo-alvo já foi atingido
         if (!busca_infinita && depth >= 4) {
             long long limite_suave = instavel ? (tempo_soft_ms * 13LL / 10LL) : tempo_soft_ms;
             if (tempo_gasto >= limite_suave) {
                 break;
             }
         }
+    }
+
+    // Encerra e aguarda TODAS as threads auxiliares antes de enviar bestmove
+    stop_flag->store(true, std::memory_order_relaxed);
+    for (auto& t : helper_threads) {
+        if (t.joinable()) t.join();
     }
 
     // Trava de segurança final na raiz
@@ -444,11 +565,11 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
     }
 
     if (!lance_eh_legal) {
-        const EntradaTT* e = tt.ler(tab.get_chave_zobrist());
-        if (e && e->melhor_lance.de != e->melhor_lance.para) {
+        EntradaTT e;
+        if (tt.ler(tab.get_chave_zobrist(), e) && e.melhor_lance.de != e.melhor_lance.para) {
             for (int i = 0; i < lances_legais.contador; ++i) {
-                if (e->melhor_lance == lances_legais.lances[i]) {
-                    best_move_root = e->melhor_lance;
+                if (e.melhor_lance == lances_legais.lances[i]) {
+                    best_move_root = e.melhor_lance;
                     lance_eh_legal = true;
                     break;
                 }
@@ -463,53 +584,58 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
     std::cout << "bestmove " << best_move_root.to_uci_string() << std::endl;
 }
 
-int Busca::alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int ply, bool cut_node, bool allow_null) {
-    if (ply >= MAX_PROFUNDIDADE_BUSCA) return Avaliacao::avaliar(tab);
+int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa, int beta, int ply, bool cut_node, bool allow_null) {
+    if (ply >= MAX_PLY_SAFE) return Avaliacao::avaliar(tab);
 
-    if ((nodes & 4095) == 0) {
-        verificar_parada();
-        auto agora = std::chrono::steady_clock::now();
-        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(agora - tempo_inicio).count();
-        if (ms > 1000 && ms - tempo_ultimo_reporte >= 1000 && ply == 0) {
-            tempo_ultimo_reporte = ms;
-            long long nps_real = (nodes * 1000) / (ms + 1);
-            std::cout << "info nodes " << nodes
-                << " nps " << nps_real
-                << " hashfull " << tt.get_hashfull()
-                << " time " << ms << std::endl;
+    if ((w.nodes_local & 4095) == 0) {
+        if (w.nodes_local > w.nodes_flushed) {
+            total_nodes.fetch_add(w.nodes_local - w.nodes_flushed, std::memory_order_relaxed);
+            w.nodes_flushed = w.nodes_local;
+        }
+        if (w.id == 0) {
+            verificar_parada();
+            auto agora = std::chrono::steady_clock::now();
+            auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(agora - tempo_inicio).count();
+            if (ms > 1000 && ms - tempo_ultimo_reporte >= 1000 && ply == 0) {
+                tempo_ultimo_reporte = ms;
+                uint64_t nos_agora = total_nodes.load(std::memory_order_relaxed);
+                long long nps_real = static_cast<long long>((nos_agora * 1000ULL) / static_cast<uint64_t>(ms + 1));
+                std::cout << "info nodes " << nos_agora
+                    << " nps " << nps_real
+                    << " hashfull " << tt.get_hashfull()
+                    << " time " << ms << std::endl;
+            }
         }
     }
-    if (stop_flag->load()) return 0;
+    if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
-    pv_length[ply] = 0;
+    w.pv_length[ply] = 0;
 
     if (ply > 0) {
-        if (is_draw(tab, ply)) return 0;
+        if (is_draw(w, tab, ply)) return 0;
     }
 
     Bitboard key = tab.get_chave_zobrist();
-    busca_stack[ply] = key;
+    w.busca_stack[ply] = key;
 
     bool em_xeque = esta_em_xeque(tab);
-    if (em_xeque && ply < MAX_PROFUNDIDADE_BUSCA - 8) profundidade++;
+    if (em_xeque && ply < MAX_PLY_SAFE - 8) profundidade++;
 
-    if (profundidade <= 0) return quiesce(tab, alfa, beta, ply);
+    if (profundidade <= 0) return quiesce(w, tab, alfa, beta, ply);
 
-    nodes++;
+    w.nodes_local++;
 
     bool is_pv = (beta - alfa > 1);
 
-    // Consulta à TT (cutoffs apenas fora de nós PV para não truncar PV)
-    const EntradaTT* tte = tt.ler(key);
-    Movimento tt_move = Movimento();
-    if (tte) {
-        tt_move = tte->melhor_lance;
-        if (!is_pv && ply > 0 && tte->profundidade >= profundidade) {
-            int score_tt = score_from_tt(tte->pontuacao, ply);
-            if (tte->flag == FlagTT::Exato) return score_tt;
-            if (tte->flag == FlagTT::LimiteInferior && score_tt >= beta) return score_tt;
-            if (tte->flag == FlagTT::LimiteSuperior && score_tt <= alfa) return score_tt;
-        }
+    // Consulta à TT thread-safe por valor
+    EntradaTT tte_local;
+    bool tt_hit = tt.ler(key, tte_local);
+    Movimento tt_move = tt_hit ? tte_local.melhor_lance : Movimento();
+    if (tt_hit && !is_pv && ply > 0 && tte_local.profundidade >= profundidade) {
+        int score_tt = score_from_tt(tte_local.pontuacao, ply);
+        if (tte_local.flag == FlagTT::Exato) return score_tt;
+        if (tte_local.flag == FlagTT::LimiteInferior && score_tt >= beta) return score_tt;
+        if (tte_local.flag == FlagTT::LimiteSuperior && score_tt <= alfa) return score_tt;
     }
 
     // Internal Iterative Reductions (IIR)
@@ -527,9 +653,6 @@ int Busca::alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int p
         return stat_eval;
         };
 
-    // =========================================================
-    // PODAS PRÉ-BUSCA SEGURAS
-    // =========================================================
     if (!is_pv && !em_xeque && ply > 0) {
         stat_eval = obter_eval();
 
@@ -543,10 +666,10 @@ int Busca::alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int p
             int R = 3 + profundidade / 4 + std::min((stat_eval - beta) / 200, 3);
             EstadoTabuleiro st_null;
             tab.fazer_lance_nulo(st_null);
-            int score = -alphabeta(tab, profundidade - 1 - R, -beta, -beta + 1, ply + 1, !cut_node, false);
+            int score = -alphabeta(w, tab, profundidade - 1 - R, -beta, -beta + 1, ply + 1, !cut_node, false);
             tab.desfazer_lance_nulo(st_null);
 
-            if (stop_flag->load()) return 0;
+            if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
             if (score >= beta) {
                 return (score >= MATE_IN_MAX_PLY) ? beta : score;
@@ -554,10 +677,7 @@ int Busca::alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int p
         }
     }
 
-    // =========================================================
-    // LOOP PRINCIPAL DE LANCES
-    // =========================================================
-    MovePicker picker(tab, tt_move, killer_moves[ply][0], killer_moves[ply][1], history_moves);
+    MovePicker picker(tab, tt_move, w.killer_moves[ply][0], w.killer_moves[ply][1], w.history_moves);
     Movimento m;
     int moves_searched = 0;
     int best_score = -INFINITO_LOCAL;
@@ -576,18 +696,15 @@ int Busca::alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int p
         bool is_capture = (m.peca_capturada != TipoPeca::NUM_TIPOS);
         bool is_promotion = ((m.flag & MovimentoFlag::Promocao) == MovimentoFlag::Promocao);
         bool is_quiet = !is_capture && !is_promotion;
-        bool da_xeque = false;
 
         if (!is_pv && !em_xeque && is_quiet && profundidade <= 3) {
-            da_xeque = lance_da_xeque(tab, m);
+            bool da_xeque = lance_da_xeque(tab, m);
 
-            // PODA: LATE MOVE PRUNING (d <= 3)
             int lmp_threshold = 4 + 2 * profundidade * profundidade;
             if (moves_searched >= lmp_threshold && !da_xeque) {
                 continue;
             }
 
-            // PODA: FUTILITY PRUNING (d <= 3)
             if (moves_searched > 0 && alfa < MATE_IN_MAX_PLY && alfa > -MATE_IN_MAX_PLY) {
                 if (obter_eval() + (120 * profundidade) <= alfa && !da_xeque) {
                     continue;
@@ -604,12 +721,10 @@ int Busca::alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int p
 
         int score;
 
-        // 1. Pesquisa do Primeiro Lance
         if (moves_searched == 1) {
-            score = -alphabeta(tab, profundidade - 1, -beta, -alfa, ply + 1, false, true);
+            score = -alphabeta(w, tab, profundidade - 1, -beta, -alfa, ply + 1, false, true);
         }
         else {
-            // LMR (Late Move Reductions)
             int reducao = 0;
             if (profundidade >= 3 && moves_searched > 2 && is_quiet && !em_xeque) {
                 int d_idx = std::min(63, profundidade);
@@ -619,33 +734,28 @@ int Busca::alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int p
                 if (!is_pv) reducao++;
                 if (cut_node) reducao++;
 
-                if (m == killer_moves[ply][0] || m == killer_moves[ply][1]) reducao--;
-
-                // Verifica se o lance deu xeque (no filho, rei do lado a jogar está em xeque)
+                if (m == w.killer_moves[ply][0] || m == w.killer_moves[ply][1]) reducao--;
                 if (esta_em_xeque(tab)) reducao--;
 
-                int hist_val = history_moves[to_u8(lado)][to_u8(m.de)][to_u8(m.para)];
+                int hist_val = w.history_moves[to_u8(lado)][to_u8(m.de)][to_u8(m.para)];
                 reducao -= hist_val / 4096;
 
                 reducao = std::clamp(reducao, 0, profundidade - 2);
             }
 
-            // Pesquisa com redução e janela nula
-            score = -alphabeta(tab, profundidade - 1 - reducao, -(alfa + 1), -alfa, ply + 1, true, true);
+            score = -alphabeta(w, tab, profundidade - 1 - reducao, -(alfa + 1), -alfa, ply + 1, true, true);
 
-            // Re-pesquisa se superou alfa
             if (score > alfa && reducao > 0) {
-                score = -alphabeta(tab, profundidade - 1, -(alfa + 1), -alfa, ply + 1, !cut_node, true);
+                score = -alphabeta(w, tab, profundidade - 1, -(alfa + 1), -alfa, ply + 1, !cut_node, true);
             }
 
-            // Re-pesquisa com janela aberta em nós PV
             if (score > alfa && score < beta) {
-                score = -alphabeta(tab, profundidade - 1, -beta, -alfa, ply + 1, false, true);
+                score = -alphabeta(w, tab, profundidade - 1, -beta, -alfa, ply + 1, false, true);
             }
         }
 
         tab.desfazer_movimento(m, st);
-        if (stop_flag->load()) return 0;
+        if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
         if (score > best_score) {
             best_score = score;
@@ -656,37 +766,36 @@ int Busca::alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int p
                 tt_flag = FlagTT::Exato;
 
                 if (is_pv) {
-                    pv_table[ply][0] = m;
+                    w.pv_table[ply][0] = m;
                     int lances_a_copiar = 0;
-                    if (ply + 1 < MAX_PROFUNDIDADE_BUSCA) {
-                        lances_a_copiar = pv_length[ply + 1];
-                        if (lances_a_copiar >= MAX_PROFUNDIDADE_BUSCA - ply) {
-                            lances_a_copiar = MAX_PROFUNDIDADE_BUSCA - ply - 1;
+                    if (ply + 1 < MAX_PLY_SAFE) {
+                        lances_a_copiar = w.pv_length[ply + 1];
+                        if (lances_a_copiar >= MAX_PLY_SAFE - ply) {
+                            lances_a_copiar = MAX_PLY_SAFE - ply - 1;
                         }
                         for (int j = 0; j < lances_a_copiar; ++j) {
-                            pv_table[ply][j + 1] = pv_table[ply + 1][j];
+                            w.pv_table[ply][j + 1] = w.pv_table[ply + 1][j];
                         }
                     }
-                    pv_length[ply] = lances_a_copiar + 1;
+                    w.pv_length[ply] = lances_a_copiar + 1;
                 }
 
-                // BETA CUTOFF
                 if (score >= beta) {
                     tt_flag = FlagTT::LimiteInferior;
 
                     if (is_quiet) {
-                        if (killer_moves[ply][0] != m) {
-                            killer_moves[ply][1] = killer_moves[ply][0];
-                            killer_moves[ply][0] = m;
+                        if (w.killer_moves[ply][0] != m) {
+                            w.killer_moves[ply][1] = w.killer_moves[ply][0];
+                            w.killer_moves[ply][0] = m;
                         }
 
                         int bonus = std::min(profundidade * profundidade, 400);
-                        int& hist_entry = history_moves[to_u8(lado)][to_u8(m.de)][to_u8(m.para)];
+                        int& hist_entry = w.history_moves[to_u8(lado)][to_u8(m.de)][to_u8(m.para)];
                         hist_entry += bonus - hist_entry * std::abs(bonus) / 16384;
 
                         for (int i = 0; i < quiets_count - 1; ++i) {
                             const Movimento& qm = quiets_searched[i];
-                            int& bad_hist = history_moves[to_u8(lado)][to_u8(qm.de)][to_u8(qm.para)];
+                            int& bad_hist = w.history_moves[to_u8(lado)][to_u8(qm.de)][to_u8(qm.para)];
                             bad_hist -= (bonus / 2) + bad_hist * std::abs(bonus / 2) / 16384;
                         }
                     }
@@ -706,16 +815,16 @@ int Busca::alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int p
     return alfa;
 }
 
-int Busca::quiesce(Tabuleiro& tab, int alfa, int beta, int ply) {
+int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply) {
     qsearch_chamadas.fetch_add(1, std::memory_order_relaxed);
-    if (ply >= MAX_PROFUNDIDADE_BUSCA) {
+    if (ply >= MAX_PLY_SAFE) {
         qsearch_estouros.fetch_add(1, std::memory_order_relaxed);
         if (esta_em_xeque(tab)) return -VALOR_MATE + ply;
         return Avaliacao::avaliar(tab);
     }
-    if ((nodes & 2047) == 0) verificar_parada();
-    if (stop_flag->load()) return 0;
-    nodes++;
+    if ((w.nodes_local & 2047) == 0 && w.id == 0) verificar_parada();
+    if (stop_flag->load(std::memory_order_relaxed)) return 0;
+    w.nodes_local++;
 
     bool em_xeque = esta_em_xeque(tab);
 
@@ -738,9 +847,9 @@ int Busca::quiesce(Tabuleiro& tab, int alfa, int beta, int ply) {
         EstadoTabuleiro st = tab.fazer_movimento(m);
         moves_searched++;
 
-        int score = -quiesce(tab, -beta, -alfa, ply + 1);
+        int score = -quiesce(w, tab, -beta, -alfa, ply + 1);
         tab.desfazer_movimento(m, st);
-        if (stop_flag->load()) return 0;
+        if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
         if (score >= beta) return beta;
         if (score > alfa) alfa = score;
@@ -758,27 +867,25 @@ bool Busca::verificar_parada() {
     auto agora = std::chrono::steady_clock::now();
     long long decorrido = std::chrono::duration_cast<std::chrono::milliseconds>(agora - tempo_inicio).count();
     if (decorrido >= tempo_limite_ms) {
-        stop_flag->store(true);
+        stop_flag->store(true, std::memory_order_relaxed);
     }
-    return stop_flag->load();
+    return stop_flag->load(std::memory_order_relaxed);
 }
 
-bool Busca::is_draw(const Tabuleiro& tab, int ply) const {
+bool Busca::is_draw(const SearchWorker& w, const Tabuleiro& tab, int ply) const {
     if (tab.get_contador_regra50() >= 100) return true;
     if (tab.tem_material_insuficiente()) return true;
 
     Bitboard key = tab.get_chave_zobrist();
 
     for (int i = ply - 2; i >= 0; i -= 2) {
-        if (busca_stack[i] == key) return true;
+        if (w.busca_stack[i] == key) return true;
     }
 
     if (ptr_historico && !ptr_historico->empty()) {
         int hist_size = static_cast<int>(ptr_historico->size());
         int start = std::max(0, hist_size - 1 - static_cast<int>(tab.get_contador_regra50()));
 
-        // ptr_historico.back() (hist_size - 1) corresponde a ply == 0.
-        // Ajusta paridade para testar apenas posições com o mesmo lado a jogar de 'ply'.
         int first = hist_size - 1 - ((ply & 1) ? 1 : 2);
         for (int i = first; i >= start; i -= 2) {
             if ((*ptr_historico)[i] == key) {
@@ -790,12 +897,12 @@ bool Busca::is_draw(const Tabuleiro& tab, int ply) const {
     return false;
 }
 
-int Busca::extrair_pv_da_tt(const Tabuleiro& tab, int profundidade) {
-    Tabuleiro tmp = tab; // Cópia única (4,5 KB) em vez de 266+ KB de EstadoTabuleiro[] na stack
+int Busca::extrair_pv_da_tt(SearchWorker& w, const Tabuleiro& tab, int profundidade) {
+    Tabuleiro tmp = tab;
     int count = 0;
     Bitboard chaves_pv[MAX_PROFUNDIDADE_BUSCA];
 
-    while (count < profundidade && count < MAX_PROFUNDIDADE_BUSCA) {
+    while (count < profundidade && count < MAX_PLY_SAFE) {
         Bitboard k = tmp.get_chave_zobrist();
         bool repetiu = false;
         for (int i = 0; i < count; ++i) {
@@ -803,20 +910,20 @@ int Busca::extrair_pv_da_tt(const Tabuleiro& tab, int profundidade) {
         }
         if (repetiu) break;
 
-        const EntradaTT* e = tt.ler(k);
-        if (!e || e->melhor_lance.de == e->melhor_lance.para) break;
+        EntradaTT e;
+        if (!tt.ler(k, e) || e.melhor_lance.de == e.melhor_lance.para) break;
 
         ListaMovimentosPilha legais;
         GeradorMovimentos::gerar_movimentos(tmp, legais);
         bool legal = false;
         for (int i = 0; i < legais.contador; ++i) {
-            if (e->melhor_lance == legais.lances[i]) { legal = true; break; }
+            if (e.melhor_lance == legais.lances[i]) { legal = true; break; }
         }
         if (!legal) break;
 
         chaves_pv[count] = k;
-        pv_table[0][count] = e->melhor_lance;
-        tmp.fazer_movimento(e->melhor_lance);
+        w.pv_table[0][count] = e.melhor_lance;
+        tmp.fazer_movimento(e.melhor_lance);
         count++;
     }
 
@@ -824,34 +931,32 @@ int Busca::extrair_pv_da_tt(const Tabuleiro& tab, int profundidade) {
 }
 
 Movimento Busca::obter_lance_tuning(Tabuleiro& tab, int profundidade_max) {
+    if (workers.empty()) set_threads(1);
     std::atomic<bool> flag_dummy(false);
     this->stop_flag = &flag_dummy;
     this->busca_infinita = true;
     this->tempo_inicio = std::chrono::steady_clock::now();
+    total_nodes.store(0, std::memory_order_relaxed);
 
     tt.nova_busca();
-    nodes = 0;
-
-    for (int i = 0; i < MAX_PROFUNDIDADE_BUSCA; ++i) {
-        pv_length[i] = 0;
-        killer_moves[i][0] = killer_moves[i][1] = Movimento();
-    }
+    SearchWorker& w0 = *workers[0];
+    w0.limpar_busca();
 
     if (profundidade_max <= 0) {
-        alphabeta(tab, 0, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+        alphabeta(w0, tab, 0, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
     }
     else {
-        alphabeta(tab, profundidade_max, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+        alphabeta(w0, tab, profundidade_max, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
     }
 
     Movimento melhor = Movimento();
-    if (pv_length[0] > 0) {
-        melhor = pv_table[0][0];
+    if (w0.pv_length[0] > 0) {
+        melhor = w0.pv_table[0][0];
     }
     else {
-        const EntradaTT* e = tt.ler(tab.get_chave_zobrist());
-        if (e && e->melhor_lance.de != e->melhor_lance.para) {
-            melhor = e->melhor_lance;
+        EntradaTT e;
+        if (tt.ler(tab.get_chave_zobrist(), e) && e.melhor_lance.de != e.melhor_lance.para) {
+            melhor = e.melhor_lance;
         }
     }
 

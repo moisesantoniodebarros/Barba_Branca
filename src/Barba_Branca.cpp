@@ -148,6 +148,10 @@ Fase 3 — Auditoria Completa da Opção A: Busca, Gerador, Tempo e UCI (Chat At
 #include "Nnue.h"
 #include "Avaliacao.h"
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
 #include <windows.h>
 #include <clocale>
 #include <iostream>
@@ -185,6 +189,17 @@ std::string encontrar_pasta_redes(const std::string& pasta_inicial) {
         p = p.parent_path();
     }
     return "";
+}
+
+bool carregar_nnue_embutida() {
+    HRSRC res = FindResourceA(NULL, MAKEINTRESOURCEA(101), MAKEINTRESOURCEA(10));
+    if (!res) return false;
+    HGLOBAL mem = LoadResource(NULL, res);
+    if (!mem) return false;
+    DWORD sz = SizeofResource(NULL, res);
+    const void* ptr = LockResource(mem);
+    if (!ptr || sz == 0) return false;
+    return NNUE::LoadFromMemory(ptr, static_cast<size_t>(sz));
 }
 
 // Espelha qualquer FEN verticalmente e inverte cores/turno/roque/en-passant
@@ -342,13 +357,16 @@ void rodar_bateria_testes_nnue(const std::string& versao) {
     testar_avx2_vs_escalar();
 
     Tabuleiro tab;
-    tab.set_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    std::cout << "info string === BENCHMARK REDE: " << versao << " ===\n";
 
-    std::cout << "info string Rede: " << versao << "\n";
-
+    // ---------------------------------------------------------
+    // 1. BENCHMARK PRINCIPAL (DifTotal nas 14 posições base)
+    // ---------------------------------------------------------
     int DifTotal = 0;
+
+    tab.set_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
     int score = tab.avaliar_nnue();
-    std::cout << "info string Score Inicial (Startpos): " << score << " cp => eval 13 cp / 23 cp\n";
+    std::cout << "info string Score Inicial (Startpos): " << score << " cp => alvo 13/23 cp\n";
     DifTotal += std::abs(score - 23);
 
     struct BenchPos { const char* fen; int alvo; };
@@ -374,8 +392,105 @@ void rodar_bateria_testes_nnue(const std::string& versao) {
         DifTotal += std::abs(score - b.alvo);
         std::cout << "info string " << b.fen << " | " << score << " cp => alvo " << b.alvo << " cp\n";
     }
-
     std::cout << "info string Diferenca Total: " << DifTotal << "\n\n";
+
+    // Helper para os demais blocos temáticos
+    struct BenchTema { const char* desc; const char* fen; const char* ref; };
+    auto rodar_bloco = [&](const char* titulo, const auto& lista) {
+        std::cout << "info string === " << titulo << " ===\n";
+        for (const auto& item : lista) {
+            tab.set_from_fen(item.fen);
+            int s = tab.avaliar_nnue();
+            std::cout << "info string " << item.desc << " | " << s << " cp => ref " << item.ref << "\n";
+        }
+        std::cout << "\n";
+        };
+
+    // ---------------------------------------------------------
+    // 2. POSIÇÕES EXTRAS DE MEIO-JOGO E DESEQUILÍBRIO (inclui antigas /* */)
+    // ---------------------------------------------------------
+    BenchTema extras_meio_jogo[] = {
+        {"Dama vs Rei (b)",            "8/6k1/8/8/2Q5/8/8/4K3 b - - 0 1", "-531 cp"},
+        {"Meio-jogo tatico 1 (b)",     "r1b2b1r/pp2kppp/n2Np3/2Pp1nP1/3Q4/2B5/PPP1NPP1/R3KB1R b KQ - 0 13", "-672 / -2374 cp"},
+        {"Meio-jogo tatico 2 (b)",     "r1bqkb1r/pp3ppp/5n2/2P1n3/3P4/8/PP2PPPP/RN1QKBNR b KQkq - 0 8", "198 / 161 cp"},
+        {"Meio-jogo complexo 3 (w)",   "3r2k1/p1rq1b1p/Qpp2b1P/5p2/1P1PpNp1/4P1P1/PBR2P2/2R3K1 w - - 1 31", "300 / 230 cp"},
+        {"Meio-jogo complexo 4 (w)",   "4r1k1/p5q1/b1p1rb2/2Ppnp2/N3p1pP/PP5P/1B1QPPB1/2RR3K w - - 0 31", "-355 / -812 cp"}
+    };
+    rodar_bloco("TEMA 1: MEIO-JOGO E DESEQUILIBRIOS", extras_meio_jogo);
+
+    // ---------------------------------------------------------
+    // 3. MATERIAL REMOVIDO NA POSIÇÃO INICIAL (Dama, Peão, Cavalo, Bispo, Torre)
+    // ---------------------------------------------------------
+    BenchTema material_inicial[] = {
+        // Dama
+        {"Sem Dama Brancas (w)",     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1", "-725 / -2249 cp"},
+        {"Sem Dama Brancas (b)",     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR b KQkq - 0 1", "506 / 9897 cp"},
+        {"Sem Dama Pretas (w)",      "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "508 / 9949 cp"},
+        {"Sem Dama Pretas (b)",      "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", "-724 / -2305 cp"},
+        // Peão e2/e7
+        {"Sem Peao e2 (w)",          "rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1", "-139 / -101 cp"},
+        {"Sem Peao e2 (b)",          "rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", "177 / 178 cp"},
+        {"Sem Peao e7 (w)",          "rnbqkbnr/pppp1ppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "177 / 181 cp"},
+        {"Sem Peao e7 (b)",          "rnbqkbnr/pppp1ppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", "-138 / -88 cp"},
+        // Peão a2/a7
+        {"Sem Peao a2 (w)",          "rnbqkbnr/pppppppp/8/8/8/8/1PPPPPPP/RNBQKBNR w KQkq - 0 1", "-39 / -17 cp"},
+        {"Sem Peao a2 (b)",          "rnbqkbnr/pppppppp/8/8/8/8/1PPPPPPP/RNBQKBNR b KQkq - 0 1", "100 / 105 cp"},
+        {"Sem Peao a7 (w)",          "rnbqkbnr/1ppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "99 / 109 cp"},
+        {"Sem Peao a7 (b)",          "rnbqkbnr/1ppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", "-39 / -21 cp"},
+        // Cavalo b1/b8
+        {"Sem Cavalo b1 (w)",        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R1BQKBNR w KQkq - 0 1", "-497 / -549 cp"},
+        {"Sem Cavalo b1 (b)",        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R1BQKBNR b KQkq - 0 1", "552 / 1388 cp"},
+        {"Sem Cavalo b8 (w)",        "r1bqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "552 / 1411 cp"},
+        {"Sem Cavalo b8 (b)",        "r1bqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", "-497 / -550 cp"},
+        // Bispo c1/c8
+        {"Sem Bispo c1 (w)",         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RN1QKBNR w KQkq - 0 1", "-557 / -1320 cp"},
+        {"Sem Bispo c1 (b)",         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RN1QKBNR b KQkq - 0 1", "626 / 1300 cp"},
+        {"Sem Bispo c8 (w)",         "rn1qkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "626 / 1300 cp"},
+        {"Sem Bispo c8 (b)",         "rn1qkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", "-557 / -1300 cp"},
+        // Torre a1/a8
+        {"Sem Torre a1 (w)",         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR w KQkq - 0 1", "-544 / -968 cp"},
+        {"Sem Torre a1 (b)",         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR b KQkq - 0 1", "552 / 5276 cp"},
+        {"Sem Torre a8 (w)",         "1nbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "552 / 5287 cp"},
+        {"Sem Torre a8 (b)",         "1nbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", "-543 / -997 cp"}
+    };
+    rodar_bloco("TEMA 2: ESCALA MATERIAL NA STARTPOS", material_inicial);
+
+    // ---------------------------------------------------------
+    // 4. FINAIS DE TORRE E DAMA
+    // ---------------------------------------------------------
+    BenchTema finais_torre[] = {
+        {"KR vs K (Mate em 15)",     "8/8/8/5k2/2R5/6K1/8/8 w - - 1 65", "461 / 10016 cp"},
+        {"KR vs K (Mate em 4)",      "7k/2R5/8/8/5K2/8/8/8 w - - 21 76", "588 / 11617 cp"},
+        {"KR vs KQ (Mate em 14)",    "8/6R1/4k3/6K1/8/3q4/8/8 b - - 40 21", "vantagem Pretas"},
+        {"KR vs KQ (Mate em 18)",    "8/8/4k1R1/8/7K/4q3/8/8 b - - 41 21", "vantagem Pretas"},
+        {"KR vs KQ (Mate em 22)",    "8/6R1/4k3/8/7K/q7/8/8 b - - 41 21", "vantagem Pretas"}
+    };
+    rodar_bloco("TEMA 3: FINAIS DE TORRE E DAMA", finais_torre);
+
+    // ---------------------------------------------------------
+    // 5. PROGRESSÃO DE MATE: BISPO + CAVALO + PEÃO vs 3 PEÕES (antigas /* */)
+    // ---------------------------------------------------------
+    BenchTema mate_bnp[] = {
+        {"BNP vs 3P (passo 1)",      "8/4k3/1p4p1/7p/8/2N5/B5P1/1K6 w - - 3 4", "600 cp"},
+        {"BNP vs 3P (passo 2)",      "8/5B2/1N4p1/7p/8/8/6k1/2K5 w - - 0 10", "320 cp"},
+        {"BNP vs 3P (9 plies peao)", "8/8/8/3N4/4B3/6kp/8/5K2 w - - 0 17", "650 cp"},
+        {"BNP vs 3P (passo 4)",      "8/8/8/3N4/8/8/4k1BK/8 w - - 5 24", "850 cp"},
+        {"KBN vs K (Mate tecnico)",  "3k4/8/8/2KN4/6B1/8/8/8 w - - 5 36", "1130 cp"}
+    };
+    rodar_bloco("TEMA 4: PROGRESSAO DE MATE (B+N)", mate_bnp);
+
+    // ---------------------------------------------------------
+    // 6. PROGRESSÃO DE MATE COM MUITAS PEÇAS (antigas /* */)
+    // ---------------------------------------------------------
+    BenchTema mate_complexo[] = {
+        {"Sequencia Mate em 22",     "r7/8/4R3/2b3p1/k1p2p2/2Pp2pP/3P1pK1/5N2 b - - 3 59", "mate 22"},
+        {"Sequencia Mate em 18",     "8/8/8/1kb2Rp1/2p2p2/2Pp2pP/3P1pK1/r4N2 b - - 7 61", "mate 18"},
+        {"Sequencia Mate em 15",     "8/8/2kb4/5Rp1/2p2p2/2Pp2pP/3P1pK1/3r1N2 b - - 15 65", "mate 15"},
+        {"Sequencia Mate em 11",     "8/8/2kb4/6R1/2p2p2/2Pp2pP/3P1pK1/r4N2 b - - 0 66", "mate 11"},
+        {"Sequencia Mate em 8",      "8/8/2kb4/R7/2p5/2Pp1KpP/3P1p2/6r1 b - - 3 69", "mate 8"},
+        {"Sequencia Mate em 5",      "8/8/2kb4/R7/2p5/2Pp1KpP/3P1p2/6r1 b - - 0 70", "mate 5"}
+    };
+    rodar_bloco("TEMA 5: PROGRESSAO DE MATE COMPLEXO", mate_complexo);
 }
 
 int main(int argc, char* argv[]) {
@@ -391,30 +506,36 @@ int main(int argc, char* argv[]) {
     AvaliacaoPeoes::inicializar_mascaras();
 
     std::string pasta_base = obter_diretorio_do_executavel();
-    std::string pasta_redes = encontrar_pasta_redes(pasta_base);
+    std::string versao = "v6_fac";
+    bool carregou_nnue = false;
 
-    if (pasta_redes.empty()) {
-        std::cout << "info string AVISO: pasta Melhores_Redes nao encontrada a partir de "
-            << pasta_base << ". Usando avaliacao manual." << std::endl;
-        usa_nnue = false;
+    // 1. Tenta carregar a rede embutida dentro do próprio .exe (funciona em qualquer pasta!)
+    if (carregar_nnue_embutida()) {
+        usa_nnue = true;
+        carregou_nnue = true;
+        std::cout << "info string NNUE embutida carregada da memoria do executavel." << std::endl;
     }
     else {
-        std::string Melhores_Redes = pasta_redes + "/1024_Neuronios/";
-        std::string versao = "v6_fac";
-        std::string caminho_rede = Melhores_Redes + "barba_branca_" + versao + ".nnue";
-
-        if (NNUE::Load(caminho_rede)) {
-            usa_nnue = true;
-            std::cout << "info string NNUE Carregado com Sucesso: " << caminho_rede << std::endl;
-
-            if (rodar_testes) {
-                rodar_bateria_testes_nnue(versao);
+        // 2. Fallback automático para o arquivo em disco (caso .rc não esteja incluído)
+        std::string pasta_redes = encontrar_pasta_redes(pasta_base);
+        if (!pasta_redes.empty()) {
+            std::string caminho_rede = pasta_redes + "/1024_Neuronios/barba_branca_" + versao + ".nnue";
+            if (NNUE::Load(caminho_rede)) {
+                usa_nnue = true;
+                carregou_nnue = true;
+                std::cout << "info string NNUE carregada do disco: " << caminho_rede << std::endl;
             }
         }
-        else {
-            usa_nnue = false;
-            std::cout << "info string AVISO: Falha ao carregar " << caminho_rede << ". Usando avaliacao manual." << std::endl;
+    }
+
+    if (carregou_nnue) {
+        if (rodar_testes) {
+            rodar_bateria_testes_nnue(versao);
         }
+    }
+    else {
+        usa_nnue = false;
+        std::cout << "info string AVISO: Nenhuma NNUE encontrada. Usando avaliacao manual." << std::endl;
     }
 
     std::string caminho_pesos = pasta_base + "pesos.txt";

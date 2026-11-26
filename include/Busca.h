@@ -9,12 +9,19 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <vector>
+
+struct SearchWorker; // Estado privado por thread (definido em Busca.cpp)
 
 class Busca {
 public:
     Busca();
-    ~Busca() = default;
+    ~Busca();
+
+    void set_threads(int n);
+    int get_threads() const { return static_cast<int>(workers.size()); }
+    void redimensionar_tt(size_t tamanho_mb);
 
     void procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int tempo_alvo_ms,
         std::atomic<bool>& parar, const std::vector<Bitboard>& historico, int tempo_hard_ms = 0);
@@ -34,30 +41,25 @@ public:
     }
 
 private:
-    int alphabeta(Tabuleiro& tab, int profundidade, int alfa, int beta, int ply, bool cut_node, bool allow_null = true);
-    int quiesce(Tabuleiro& tab, int alfa, int beta, int ply);
+    int alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa, int beta, int ply, bool cut_node, bool allow_null = true);
+    int quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply);
 
+    void executar_worker_auxiliar(int worker_id, Tabuleiro tab_local, int profundidade_max);
     bool verificar_parada();
-    bool is_draw(const Tabuleiro& tab, int ply) const;
-    int extrair_pv_da_tt(const Tabuleiro& tab, int profundidade);
+    bool is_draw(const SearchWorker& w, const Tabuleiro& tab, int ply) const;
+    int extrair_pv_da_tt(SearchWorker& w, const Tabuleiro& tab, int profundidade);
 
-    Bitboard busca_stack[MAX_PROFUNDIDADE_BUSCA];
     TabelaTransposicao tt;
+    std::vector<std::unique_ptr<SearchWorker>> workers;
 
-    Movimento killer_moves[MAX_PROFUNDIDADE_BUSCA][2];
-    int history_moves[2][64][64];
-
-    Movimento pv_table[MAX_PROFUNDIDADE_BUSCA][MAX_PROFUNDIDADE_BUSCA];
-    int pv_length[MAX_PROFUNDIDADE_BUSCA];
-
-    uint64_t nodes;
+    std::atomic<uint64_t> total_nodes{ 0 };
     std::chrono::steady_clock::time_point tempo_inicio;
-    int tempo_limite_ms;
-    int tempo_soft_ms;
-    std::atomic<bool>* stop_flag;
-    bool busca_infinita;
+    int tempo_limite_ms = 0;
+    int tempo_soft_ms = 0;
+    std::atomic<bool>* stop_flag = nullptr;
+    bool busca_infinita = false;
 
-    const std::vector<Bitboard>* ptr_historico;
+    const std::vector<Bitboard>* ptr_historico = nullptr;
     long long tempo_ultimo_reporte = 0;
 };
 

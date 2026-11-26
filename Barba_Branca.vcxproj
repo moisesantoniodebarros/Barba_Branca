@@ -100,6 +100,7 @@
       <AdditionalIncludeDirectories>$(ProjectDir)include</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -109,6 +110,12 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
       <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
   </ItemDefinitionGroup>
   <!-- ======================== LISTA DE ARQUIVOS (Sem alterações) ======================== -->
@@ -125,6 +132,7 @@
     <ClInclude Include="include\Nnue.h" />
     <ClInclude Include="include\nnue_format.h" />
     <ClInclude Include="include\Pesos.h" />
+    <ClInclude Include="include\resource.h" />
     <ClInclude Include="include\SPSA.h" />
     <ClInclude Include="include\TabelaTransposicao.h" />
     <ClInclude Include="include\Tabuleiro.h" />
@@ -154,6 +162,7 @@
   <ItemGroup>
     <None Include="Barba_Branca\x64\Release\dataset.epd" />
     <None Include="dataset.epd" />
+    <None Include="docs\LINHA_DO_TEMPO_REDES.md" />
     <None Include="include\dataset.epd" />
     <None Include="props\MotorDebug.props" />
     <None Include="props\MotorRelease.props" />
@@ -163,6 +172,9 @@
   </ItemGroup>
   <ItemGroup>
     <Text Include="pesos.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Barba_Branca.rc" />
   </ItemGroup>
   <!-- ❌ REMOVIDO DAQUI: A importação de MotorRelease.props foi movida para cima -->
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

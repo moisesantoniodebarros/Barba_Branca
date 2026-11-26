@@ -2,14 +2,34 @@
 #include "GeradorMovimentos.h"
 #include "Avaliacao.h"
 #include "AvaliacaoPeoes.h"
+#include "Nnue.h"
 #include "SPSA.h"
 #include <iostream>
 #include <sstream>
 #include <algorithm>
+#include <cctype>
 #include <vector>
 #include <chrono>
 
-// Helper: Verifica se uma string se parece com um movimento (ex: "e2e4", "a7a8q")
+// Definida em Barba_Branca.cpp (carrega recurso RCDATA embutido no .exe)
+bool carregar_nnue_embutida();
+
+void rodar_bateria_testes_nnue(const std::string& versao);
+
+static std::string para_minusculas(std::string s) {
+    for (char& c : s) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return s;
+}
+
+static std::string trim_str(const std::string& s) {
+    size_t inicio = s.find_first_not_of(" \t\r\n");
+    if (inicio == std::string::npos) return "";
+    size_t fim = s.find_last_not_of(" \t\r\n");
+    return s.substr(inicio, fim - inicio + 1);
+}
+
 static bool parece_movimento(const std::string& s) {
     if (s.length() < 4 || s.length() > 5) return false;
     return (s[0] >= 'a' && s[0] <= 'h' &&
@@ -18,10 +38,10 @@ static bool parece_movimento(const std::string& s) {
         s[3] >= '1' && s[3] <= '8');
 }
 
-// Helper: Calcula Soft Limit (entre iterações) e Hard Limit (parada emergencial)
-static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int& soft_ms, int& hard_ms) {
+static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int move_overhead_ms, int& soft_ms, int& hard_ms) {
     if (limites.movetime > 0) {
-        int m = (std::max)(1, limites.movetime - 15);
+        int folga = (std::min)(move_overhead_ms, limites.movetime / 2);
+        int m = (std::max)(1, limites.movetime - folga);
         soft_ms = m;
         hard_ms = m;
         return;
@@ -36,10 +56,10 @@ static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int& sof
     }
 
     int movestogo = (limites.movestogo > 0) ? limites.movestogo : 25;
-    int seguranca = (std::min)(40, tempo / 4);
-    int max_disponivel = (std::max)(1, tempo - seguranca);
+    int reserva = (tempo > move_overhead_ms + 20) ? move_overhead_ms : (std::max)(1, tempo / 2);
+    int max_disponivel = (std::max)(1, tempo - reserva);
 
-    int base = (tempo / movestogo) + (inc * 3 / 4);
+    int base = (max_disponivel / movestogo) + (inc * 3 / 4);
     soft_ms = std::clamp(base * 60 / 100, 1, max_disponivel);
     hard_ms = std::clamp(base * 180 / 100, soft_ms, max_disponivel);
 }
@@ -71,12 +91,9 @@ UCI::~UCI() {
 
 void UCI::loop() {
     std::string linha, token;
-
-    // Buffer para otimizar I/O e garantir que logs apareçam instantaneamente
     std::cout.setf(std::ios::unitbuf);
 
     while (std::getline(std::cin, linha)) {
-        // Remove caracteres de retorno de carro (\r)
         linha.erase(std::remove(linha.begin(), linha.end(), '\r'), linha.end());
 
         std::istringstream ss(linha);
@@ -90,6 +107,7 @@ void UCI::loop() {
         else if (token == "uci")        cmd_uci();
         else if (token == "isready")    cmd_isready();
         else if (token == "ucinewgame") cmd_ucinewgame();
+        else if (token == "setoption")  cmd_setoption(ss);
         else if (token == "position")   cmd_position(ss);
         else if (token == "go")         cmd_go(ss);
         else if (token == "stop")       cmd_stop();
@@ -102,21 +120,27 @@ void UCI::loop() {
             if (tuner.carregar_dataset("dataset.epd")) {
                 int iteracoes = 1200;
                 int valor_usuario;
-                if (ss >> valor_usuario) {
-                    iteracoes = valor_usuario;
-                }
+                if (ss >> valor_usuario) iteracoes = valor_usuario;
                 tuner.tunar(iteracoes);
             }
             else {
                 std::cout << "ERRO: O arquivo 'dataset.epd' nao foi encontrado na pasta do executavel." << std::endl;
             }
         }
+        else if (token == "test" || token == "--test") {
+            rodar_bateria_testes_nnue("v6_fac");
+        }
     }
 }
 
 void UCI::cmd_uci() {
-    std::cout << "id name Barba_Branca 2.1" << std::endl;
+    std::cout << "id name Barba_Branca v6_fac1.2" << std::endl;
     std::cout << "id author Moises Barros" << std::endl;
+    std::cout << "option name Hash type spin default 64 min 1 max 4096" << std::endl;
+    std::cout << "option name Threads type spin default 1 min 1 max 64" << std::endl;
+    std::cout << "option name Clear Hash type button" << std::endl;
+    std::cout << "option name Move Overhead type spin default 30 min 0 max 1000" << std::endl;
+    std::cout << "option name EvalFile type string default <embedded>" << std::endl;
     std::cout << "uciok" << std::endl;
 }
 
@@ -130,6 +154,80 @@ void UCI::cmd_ucinewgame() {
     historico.clear();
 }
 
+void UCI::cmd_setoption(std::istringstream& ss) {
+    sincronizar_thread();
+
+    std::string token, nome, valor;
+    if (!(ss >> token) || para_minusculas(token) != "name") return;
+
+    while (ss >> token) {
+        if (para_minusculas(token) == "value") {
+            std::getline(ss, valor);
+            valor = trim_str(valor);
+            break;
+        }
+        if (!nome.empty()) nome += " ";
+        nome += token;
+    }
+
+    const std::string nome_lower = para_minusculas(trim_str(nome));
+
+    if (nome_lower == "hash") {
+        try {
+            int mb = std::clamp(std::stoi(valor), 1, 4096);
+            busca_engine.redimensionar_tt(static_cast<size_t>(mb));
+            std::cout << "info string Hash ajustado para " << mb << " MB" << std::endl;
+        }
+        catch (...) {}
+    }
+    else if (nome_lower == "threads") {
+        try {
+            int threads = std::clamp(std::stoi(valor), 1, 64);
+            busca_engine.set_threads(threads);
+            std::cout << "info string Threads ajustado para " << threads << std::endl;
+        }
+        catch (...) {}
+    }
+    else if (nome_lower == "clear hash") {
+        busca_engine.limpar_memoria();
+        std::cout << "info string Hash limpa." << std::endl;
+    }
+    else if (nome_lower == "move overhead") {
+        try {
+            move_overhead_ms = std::clamp(std::stoi(valor), 0, 1000);
+            std::cout << "info string Move Overhead ajustado para " << move_overhead_ms << " ms" << std::endl;
+        }
+        catch (...) {}
+    }
+    else if (nome_lower == "evalfile") {
+        std::string val_lower = para_minusculas(valor);
+        if (val_lower == "<embedded>" || val_lower == "embedded") {
+            if (carregar_nnue_embutida()) {
+                usa_nnue = true;
+                tabuleiro_global.set_from_fen(tabuleiro_global.gerar_fen());
+                std::cout << "info string NNUE embutida recarregada." << std::endl;
+            }
+            else {
+                std::cout << "info string ERRO: Recurso NNUE embutido nao encontrado." << std::endl;
+            }
+        }
+        else if (val_lower == "<manual>" || val_lower == "manual" || val_lower.empty()) {
+            usa_nnue = false;
+            std::cout << "info string Avaliacao manual ativada." << std::endl;
+        }
+        else {
+            if (NNUE::Load(valor)) {
+                usa_nnue = true;
+                tabuleiro_global.set_from_fen(tabuleiro_global.gerar_fen());
+                std::cout << "info string NNUE carregada via EvalFile: " << valor << std::endl;
+            }
+            else {
+                std::cout << "info string ERRO: Falha ao carregar EvalFile: " << valor << std::endl;
+            }
+        }
+    }
+}
+
 void UCI::cmd_position(std::istringstream& ss) {
     sincronizar_thread();
 
@@ -140,7 +238,7 @@ void UCI::cmd_position(std::istringstream& ss) {
 
     if (token == "startpos") {
         tabuleiro_global.set_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-        if (!(ss >> token)) token.clear(); // Tenta consumir "moves" se existir
+        if (!(ss >> token)) token.clear();
     }
     else if (token == "fen") {
         std::string fen_completo;
@@ -155,7 +253,9 @@ void UCI::cmd_position(std::istringstream& ss) {
             token.clear();
         }
 
-        tabuleiro_global.set_from_fen(fen_completo);
+        if (!tabuleiro_global.set_from_fen(fen_completo)) {
+            tabuleiro_global.set_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        }
     }
 
     historico.push_back(tabuleiro_global.get_chave_zobrist());
@@ -221,7 +321,7 @@ void UCI::cmd_go(std::istringstream& ss) {
         int soft_ms = 0;
         int hard_ms = 0;
         if (!limites.infinite && limites.depth == 0) {
-            calcular_limites_tempo(limites, tab_thread.get_lado_a_jogar(), soft_ms, hard_ms);
+            calcular_limites_tempo(limites, tab_thread.get_lado_a_jogar(), this->move_overhead_ms, soft_ms, hard_ms);
         }
 
         this->busca_engine.procurar_melhor_lance(
@@ -261,7 +361,7 @@ void UCI::sincronizar_thread() {
 
 int UCI::alocar_tempo(const LimitsType& limites, Cor lado) {
     int soft_ms = 0, hard_ms = 0;
-    calcular_limites_tempo(limites, lado, soft_ms, hard_ms);
+    calcular_limites_tempo(limites, lado, move_overhead_ms, soft_ms, hard_ms);
     return soft_ms;
 }
 

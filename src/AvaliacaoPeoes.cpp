@@ -16,7 +16,7 @@ static Bitboard MaskPassado[2][64];
 // INICIALIZAÇÃO E CACHE
 // =========================================================
 
-EntradaPawnHash AvaliacaoPeoes::tabela[PAWN_HASH_SIZE];
+static thread_local EntradaPawnHash tabela[PAWN_HASH_SIZE];
 
 void AvaliacaoPeoes::inicializar_mascaras() {
     for (int i = 0; i < 8; ++i) {
