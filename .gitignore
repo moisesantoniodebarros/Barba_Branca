@@ -361,3 +361,19 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# === BarbaBranca: Datasets, Redes, Matches e Python venv ===
+datasets/
+matches/
+Melhores_Redes/
+*.epd
+*.bin
+*.pgn
+*.7z
+*.nnue
+*.pt
+*.pth
+*.ckpt
+*.vcxproj.user
+venv/
+.venv/
+__pycache__/

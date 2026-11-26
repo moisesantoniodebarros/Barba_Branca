@@ -1,0 +1,381 @@
+Pergunta
+
+“Esse dataset ensina coisas novas ou só refina o que a rede já sabe?”
+
+Resposta	        LR
+Só refina	        1e-4
+Um pouco novo	    2.5e-4
+Muito novo	        5e-4
+Treino do zero	    1e-3
+
+
+
+info string Score Inicial (Startpos): 41 cp
+
+r1b2b1r/pp2kppp/n2Np3/2Pp1nP1/3Q4/2B5/PPP1NPP1/R3KB1R b KQ - 0 13:  -721 cp => eval -626 cp
+
+r1bqkb1r/pp3ppp/5n2/2P1n3/3P4/8/PP2PPPP/RN1QKBNR b KQkq - 0 8    :  225 cp => eval 129 cp
+
+3r2k1/p1rq1b1p/Qpp2b1P/5p2/1P1PpNp1/4P1P1/PBR2P2/2R3K1 w - - 1 31:  300 cp => eval 244 cp
+
+4r1k1/p5q1/b1p1rb2/2Ppnp2/N3p1pP/PP5P/1B1QPPB1/2RR3K w - - 0 31  :  -290 cp => eval -329 cp
+
+Position inicial brancas jogam sem dama  -331 cp => -372 cp
+
+Position inicial Pretas jogam mas Brancas sem dama  420 cp => 379 cp
+
+Position inicial Brancas jogam mas Pretas sem dama  420 cp =>
+
+Position inicial Pretas jogam sem dama  -331 cp =>
+
+iniciativa/mobilidade = 3.5 cp
+Valor Dama = 372 cp
+
+
+Posicao inicial Brancas jogam SEM PEAO (e2): 4 cp => -37 cp
+Posicao inicial Pretas jogam mas Brancas SEM PEAO (e2): 68 cp => 27 cp
+Posicao inicial Brancas jogam mas Pretas SEM PEAO (e7): 68 cp
+Posicao inicial Pretas jogam SEM PEAO (e7): 4 cp
+
+iniciativa/mobilidade = -5 cp
+Valor peão(e2) = 34.5 cp
+
+
+Posicao inicial Brancas jogam SEM PEAO (a2): 4 cp
+Posicao inicial Pretas jogam mas Brancas SEM PEAO (a2): 76 cp
+Posicao inicial Brancas jogam mas Pretas SEM PEAO (a7): 76 cp
+Posicao inicial Pretas jogam SEM PEAO (a7): 4 cp
+
+Posicao inicial Brancas jogam SEM CAVALO (b1): -116 cp => - 157 cp
+Posicao inicial Pretas jogam mas Brancas SEM CAVALO (b1): 197 cp => 156 cp
+Posicao inicial Brancas jogam mas Pretas SEM CAVALO (b8): 197 cp
+Posicao inicial Pretas jogam SEM CAVALO (b8): -116 cp
+
+
+iniciativa/mobilidade = -0.5 cp
+Valor Cavalo = 157 cp
+
+
+Posicao inicial Brancas jogam SEM BISPO (c1): -163 cp => -204
+Posicao inicial Pretas jogam mas Brancas SEM BISPO (c1): 239 cp => 198 cp
+Posicao inicial Brancas jogam mas Pretas SEM BISPO (c8): 239 cp
+Posicao inicial Pretas jogam SEM BISPO (c8): -163 cp
+
+iniciativa/mobilidade =  -3 cp
+Valor Bispo = 202.5 cp
+
+
+Posicao inicial Brancas jogam SEM TORRE (a1): -199 cp => -240 cp
+Posicao inicial Pretas jogam mas Brancas SEM TORRE (a1): 272 cp => 231 cp
+Posicao inicial Brancas jogam mas Pretas SEM TORRE (a8): 272 cp
+Posicao inicial Pretas jogam SEM TORRE (a8): -199 cp
+
+iniciativa/mobilidade = -4.5 cp
+Valor Torre = 240 cp
+
+
+
+info string Score Inicial (Startpos): -2 cp
+
+r1b2b1r/pp2kppp/n2Np3/2Pp1nP1/3Q4/2B5/PPP1NPP1/R3KB1R b KQ - 0 13:  -752 cp => eval -626 cp
+
+r1bqkb1r/pp3ppp/5n2/2P1n3/3P4/8/PP2PPPP/RN1QKBNR b KQkq - 0 8    :  179 cp => eval 129 cp
+
+3r2k1/p1rq1b1p/Qpp2b1P/5p2/1P1PpNp1/4P1P1/PBR2P2/2R3K1 w - - 1 31:  248 cp => eval 244 cp
+
+4r1k1/p5q1/b1p1rb2/2Ppnp2/N3p1pP/PP5P/1B1QPPB1/2RR3K w - - 0 31  :  -286 cp => eval -329 cp
+
+Position inicial brancas jogam sem dama  -347 cp =>
+
+Position inicial Pretas jogam mas Brancas sem dama  339 cp =>
+
+Position inicial Brancas jogam mas Pretas sem dama  339 cp =>
+
+Position inicial Pretas jogam sem dama  -347 cp =>
+
+Posicao inicial Brancas jogam SEM PEAO (e2): -33 cp
+Posicao inicial Pretas jogam mas Brancas SEM PEAO (e2): 31 cp
+Posicao inicial Brancas jogam mas Pretas SEM PEAO (e7): 31 cp
+Posicao inicial Pretas jogam SEM PEAO (e7): -33 cp
+
+Posicao inicial Brancas jogam SEM PEAO (a2): -28 cp
+Posicao inicial Pretas jogam mas Brancas SEM PEAO (a2): 20 cp
+Posicao inicial Brancas jogam mas Pretas SEM PEAO (a7): 20 cp
+Posicao inicial Pretas jogam SEM PEAO (a7): -28 cp
+
+Posicao inicial Brancas jogam SEM CAVALO (b1): -148 cp
+Posicao inicial Pretas jogam mas Brancas SEM CAVALO (b1): 142 cp
+Posicao inicial Brancas jogam mas Pretas SEM CAVALO (b8): 142 cp
+Posicao inicial Pretas jogam SEM CAVALO (b8): -148 cp
+
+Posicao inicial Brancas jogam SEM BISPO (c1): -191 cp
+Posicao inicial Pretas jogam mas Brancas SEM BISPO (c1): 188 cp
+Posicao inicial Brancas jogam mas Pretas SEM BISPO (c8): 188 cp
+Posicao inicial Pretas jogam SEM BISPO (c8): -191 cp
+
+Posicao inicial Brancas jogam SEM TORRE (a1): -211 cp
+Posicao inicial Pretas jogam mas Brancas SEM TORRE (a1): 211 cp
+Posicao inicial Brancas jogam mas Pretas SEM TORRE (a8): 211 cp
+Posicao inicial Pretas jogam SEM TORRE (a8): -211 cp
+
+
+
+
+
+
+Dispositivo: cuda
+Carregando dataset binário na RAM: /content/temp_dataset2.bin
+Retomando treino de: barba_branca_Vcolab3.5.5.nnue.pt
+Época 1/5: 100% 306/306 [03:43<00:00,  1.37it/s, Loss: 2754.22 cp | LR: 1.00e-05]
+Final da Época 1: Loss Média = 2827.86 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 2/5: 100% 306/306 [03:50<00:00,  1.32it/s, Loss: 2712.37 cp | LR: 1.00e-05]
+Final da Época 2: Loss Média = 2742.68 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 3/5: 100% 306/306 [03:47<00:00,  1.35it/s, Loss: 2655.08 cp | LR: 1.00e-05]
+Final da Época 3: Loss Média = 2667.00 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 4/5: 100% 306/306 [03:47<00:00,  1.34it/s, Loss: 2600.13 cp | LR: 1.00e-05]
+Final da Época 4: Loss Média = 2609.25 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 5/5: 100% 306/306 [03:46<00:00,  1.35it/s, Loss: 2560.03 cp | LR: 1.00e-05]
+Final da Época 5: Loss Média = 2573.56 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+
+
+Dispositivo: cuda
+Carregando dataset binário na RAM: /content/temp_dataset3.bin
+Retomando treino de: barba_branca_Vcolab3.5.5.nnue.pt
+Época 1/5: 100% 92/92 [00:59<00:00,  1.55it/s, Loss: 216.13 cp | LR: 1.00e-05]
+Final da Época 1: Loss Média = 215.41 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 2/5: 100% 92/92 [00:59<00:00,  1.55it/s, Loss: 208.72 cp | LR: 1.00e-05]
+Final da Época 2: Loss Média = 207.49 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 3/5: 100% 92/92 [01:00<00:00,  1.51it/s, Loss: 203.10 cp | LR: 1.00e-05]
+Final da Época 3: Loss Média = 204.25 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 4/5: 100% 92/92 [01:00<00:00,  1.52it/s, Loss: 202.40 cp | LR: 1.00e-05]
+Final da Época 4: Loss Média = 201.83 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 5/5: 100% 92/92 [01:00<00:00,  1.52it/s, Loss: 199.76 cp | LR: 1.00e-05]
+Final da Época 5: Loss Média = 199.70 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+
+
+Dispositivo: cuda
+Carregando dataset binário na RAM: /content/temp_dataset.bin
+Retomando treino de: barba_branca_Vcolab3.5.5.nnue.pt
+Época 1/5: 100% 153/153 [01:41<00:00,  1.50it/s, Loss: 334.48 cp | LR: 1.00e-05]
+Final da Época 1: Loss Média = 339.95 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 2/5: 100% 153/153 [01:46<00:00,  1.44it/s, Loss: 335.63 cp | LR: 1.00e-05]
+Final da Época 2: Loss Média = 336.22 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 3/5: 100% 153/153 [01:45<00:00,  1.44it/s, Loss: 334.18 cp | LR: 1.00e-05]
+Final da Época 3: Loss Média = 333.16 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 4/5: 100% 153/153 [01:46<00:00,  1.44it/s, Loss: 330.03 cp | LR: 1.00e-05]
+Final da Época 4: Loss Média = 330.25 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 5/5: 100% 153/153 [01:45<00:00,  1.45it/s, Loss: 324.04 cp | LR: 1.00e-05]
+Final da Época 5: Loss Média = 327.42 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+
+
+Dispositivo: cuda
+Carregando dataset binário na RAM: /content/temp_dataset2.bin
+Retomando treino de: barba_branca_Vcolab3.5.5.nnue.pt
+Época 1/5: 100% 306/306 [03:47<00:00,  1.35it/s, Loss: 2605.57 cp | LR: 1.00e-05]
+Final da Época 1: Loss Média = 2614.64 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 2/5: 100% 306/306 [03:52<00:00,  1.32it/s, Loss: 2556.67 cp | LR: 1.00e-05]
+Final da Época 2: Loss Média = 2572.15 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 3/5: 100% 306/306 [03:51<00:00,  1.32it/s, Loss: 2550.84 cp | LR: 1.00e-05]
+Final da Época 3: Loss Média = 2552.56 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 4/5: 100% 306/306 [03:54<00:00,  1.31it/s, Loss: 2554.48 cp | LR: 1.00e-05]
+Final da Época 4: Loss Média = 2543.41 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 5/5: 100% 306/306 [03:58<00:00,  1.29it/s, Loss: 2523.64 cp | LR: 1.00e-05]
+Final da Época 5: Loss Média = 2537.20 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+
+
+Dispositivo: cuda
+Carregando dataset binário na RAM: /content/temp_dataset3.bin
+Retomando treino de: barba_branca_Vcolab3.5.5.nnue.pt
+Época 1/5: 100% 92/92 [01:01<00:00,  1.50it/s, Loss: 220.39 cp | LR: 1.00e-05]
+Final da Época 1: Loss Média = 225.55 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 2/5: 100% 92/92 [01:03<00:00,  1.45it/s, Loss: 207.35 cp | LR: 1.00e-05]
+Final da Época 2: Loss Média = 208.25 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 3/5: 100% 92/92 [01:03<00:00,  1.44it/s, Loss: 205.53 cp | LR: 1.00e-05]
+Final da Época 3: Loss Média = 206.14 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 4/5: 100% 92/92 [01:03<00:00,  1.44it/s, Loss: 205.17 cp | LR: 1.00e-05]
+Final da Época 4: Loss Média = 204.61 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 5/5: 100% 92/92 [01:05<00:00,  1.40it/s, Loss: 202.95 cp | LR: 1.00e-05]
+Final da Época 5: Loss Média = 203.16 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+
+
+Dispositivo: cuda
+Carregando dataset binário na RAM: /content/temp_dataset.bin
+Retomando treino de: barba_branca_Vcolab3.5.5.nnue.pt
+Época 1/5: 100% 153/153 [02:05<00:00,  1.22it/s, Loss: 346.64 cp | LR: 5.00e-06]
+Final da Época 1: Loss Média = 344.14 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 2/5: 100% 153/153 [02:19<00:00,  1.10it/s, Loss: 337.02 cp | LR: 5.00e-06]
+Final da Época 2: Loss Média = 342.34 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 3/5: 100% 153/153 [02:05<00:00,  1.22it/s, Loss: 338.57 cp | LR: 5.00e-06]
+Final da Época 3: Loss Média = 340.72 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 4/5: 100% 153/153 [02:08<00:00,  1.19it/s, Loss: 335.89 cp | LR: 5.00e-06]
+Final da Época 4: Loss Média = 339.17 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+Época 5/5: 100% 153/153 [02:18<00:00,  1.11it/s, Loss: 339.77 cp | LR: 5.00e-06]
+Final da Época 5: Loss Média = 337.65 cp
+Arquivo NNUE exportado: barba_branca_Vcolab3.5.5.nnue
+
+
+Melhor jogo contra Dragon 4.6. Barba Branca jogando de Brancas com a versão "Vcolab0.0.4"
+
+1. e2e4 e7e6 2. d2d4 d7d5 3. b1c3 d5e4 4. c3e4 g8f6 5. e4f6 d8f6 6. g1f3 b8c6 7. c1g5 f6f5 8. c2c3 f8d6 9. f1d3 f5g4 10. e1g1 f7f6 11. g5c1 c8d7 12. f1e1 g4h5 13. b2b4 c6e7 14. d3e2 h5f7 15. b4b5 e7d5 16. d1b3 e8g8 17. c3c4 d5f4 18. c1f4 d6f4 19. g2g3 f4h6 20. c4c5 f8e8 21. e2c4 c7c6 22. a2a4 a7a5 23. b5a6 b7a6 24. a4a5 g7g5 25. a1b1 g5g4 26. f3h4 h6d2 27. e1e2 d2a5 28. h4f5 f7f8 29. b3a3 a5d8 30. f5d6 e8e7 31. b1b7 g8h8 32. a3d3 f8g7 33. d3c2 g7g6 34. c4d3 g6g8 35. d6f5 e6f5 36. e2e7 d8e7 37. b7d7 g8e6 38. d3f5 e6e1 39. g1g2 h7h5 40. c2e4 e1e4 41. f5e4 e7d8 42. d7h7 h8g8 43. h7h5 a8c8 44. e4h7 g8f8 45. h7f5 c8b8 46. h5h8 f8g7 47. h8h7 g7f8 48. d4d5 c6d5 49. c5c6 b8b4 50. c6c7 d8c7 51. h7c7 a6a5 52. c7a7 a5a4 53. f5d7 d5d4 54. d7a4 d4d3 55. a4d1 f8e8 56. a7a5 b4d4 57. f2f4 e8f7 58. d1g4 f7f8 59. g2f2 d4d6 60. a5a7 f6f5 61. g4h5 d3d2 62. h5d1 f8e8 63. a7a5 e8d7 64. a5f5 d7e7 65. f2e2 e7e8 66. h2h4 e8e7 67. g3g4 d6d4 68. h4h5 d4d6 69. g4g5 d6d7 70. d1b3 e7d8 71. h5h6 d7h7 72. e2d2 h7h8 73. f5f7 d8c8 74. b3e6 c8b8 75. d2e2 h8e8 76. f4f5 e8d8 77. g5g6 b8a8 78. h6h7 d8f8 79. f7f8 a8b7 80. f8f7 b7c6 81. h7h8q c6b6 82. h8d4 b6c6 83. f7a7 c6b5 84. e6d7
+
+
+
+
+
+
+Comparação
+
+info string Score Inicial (Startpos): 29 cp => eval 13 cp / 23 cp
+
+r1b2b1r/pp2kppp/n2Np3/2Pp1nP1/3Q4/2B5/PPP1NPP1/R3KB1R b KQ - 0 13:  -354 cp => eval -672 cp / -2374 cp
+
+r1bqkb1r/pp3ppp/5n2/2P1n3/3P4/8/PP2PPPP/RN1QKBNR b KQkq - 0 8    :  -21 cp => eval 198 cp / 161 cp
+
+3r2k1/p1rq1b1p/Qpp2b1P/5p2/1P1PpNp1/4P1P1/PBR2P2/2R3K1 w - - 1 31:  108 cp => eval 300 cp / 230
+
+4r1k1/p5q1/b1p1rb2/2Ppnp2/N3p1pP/PP5P/1B1QPPB1/2RR3K w - - 0 31  :  -90 cp => eval -355 cp / -812 cp
+
+Position inicial brancas jogam sem dama  -104 cp => eval -725 cp / -2249 cp
+
+Position inicial Pretas jogam mas Brancas sem dama  164 cp => eval 506 cp / 9897 cp
+
+Position inicial Brancas jogam mas Pretas sem dama  164 cp => eval 508 cp / 9949 cp
+
+Position inicial Pretas jogam sem dama  -104 cp => eval -724 cp / -2305 cp
+
+Posicao inicial Brancas jogam SEM PEAO (e2): -95 cp => eval -139 cp / -101 cp
+Posicao inicial Pretas jogam mas Brancas SEM PEAO (e2): 165 cp => eval 177 cp / 178 cp
+Posicao inicial Brancas jogam mas Pretas SEM PEAO (e7): 165 cp => eval 177 cp / 181 cp
+Posicao inicial Pretas jogam SEM PEAO (e7): -95 cp => eval -138 cp / -88 cp
+
+Posicao inicial Brancas jogam SEM PEAO (a2): -28 cp => eval -39 cp / -17 cp
+Posicao inicial Pretas jogam mas Brancas SEM PEAO (a2): 93 cp => eval 100 cp / 105 cp
+Posicao inicial Brancas jogam mas Pretas SEM PEAO (a7): 93 cp => eval 99 cp / 109 cp
+Posicao inicial Pretas jogam SEM PEAO (a7): -28 cp => eval -39 cp / -21 cp
+
+Posicao inicial Brancas jogam SEM CAVALO (b1): -18 cp => eval -497 cp / -549 cp
+Posicao inicial Pretas jogam mas Brancas SEM CAVALO (b1): 83 cp => eval 552 cp / 1388 cp
+Posicao inicial Brancas jogam mas Pretas SEM CAVALO (b8): 83 cp => eval 552 cp / 1411 cp
+Posicao inicial Pretas jogam SEM CAVALO (b8): -18 cp => eval -497 cp / -550 cp
+
+Posicao inicial Brancas jogam SEM BISPO (c1): -62 cp => eval -557 cp / -1320 cp
+Posicao inicial Pretas jogam mas Brancas SEM BISPO (c1): 129 cp => eval 626 cp / 1300 cp
+Posicao inicial Brancas jogam mas Pretas SEM BISPO (c8): 129 cp => eval 626 cp / 1300 cp
+Posicao inicial Pretas jogam SEM BISPO (c8): -62 cp => eval -557 cp / -1300 cp
+
+Posicao inicial Brancas jogam SEM TORRE (a1): -66 cp => eval -544 cp / -968 cp
+Posicao inicial Pretas jogam mas Brancas SEM TORRE (a1): 125 cp => eval 552 cp / 5276 cp
+Posicao inicial Brancas jogam mas Pretas SEM TORRE (a8): 125 cp => eval 552 cp / 5287 cp
+Posicao inicial Pretas jogam SEM TORRE (a8): -66 cp => eval -543 cp / -997 cp
+
+Final Torre e Rei (Branco) contra Rei (Preto) => Mate em 15: 797 cp => eval 461 cp / 10016 cp
+
+Final Torre e Rei (Branco) contra Rei (Preto) => Mate em 4: 1015 cp => eval 588 cp / 11617 cp
+
+Final Torre e Rei (Branco) contra Rei e Dama (Preto) => Mate em 14: 885 cp
+
+Final Torre e Rei (Branco) contra Rei e Dama (Preto) => Mate em 18: 835 cp
+
+Final Torre e Rei (Branco) contra Rei e Dama (Preto) => Mate em 22: 725 cp
+
+A sequencia de posi
+deve mostrar aumento progressivo na avalia
+
+8/4k3/1p4p1/7p/8/2N5/B5P1/1K6 w - - 3 4: 412 cp => eval 600 cp
+8/5B2/1N4p1/7p/8/8/6k1/2K5 w - - 0 10: 154 cp => eval 320 cp
+8/8/8/3N4/4B3/6kp/8/5K2 w - - 0 17: 9 plies pra tomar o peao: 436 cp => eval 650 cp
+8/8/8/3N4/8/8/4k1BK/8 w - - 5 24: 604 cp => eval 850 cp
+3k4/8/8/2KN4/6B1/8/8/8 w - - 5 36: 764 cp => eval 1130 cp
+
+
+
+info string Score Inicial (Startpos): 35 cp => eval 13 cp / 23 cp
+
+r1b2b1r/pp2kppp/n2Np3/2Pp1nP1/3Q4/2B5/PPP1NPP1/R3KB1R b KQ - 0 13:  -344 cp => eval -672 cp / -2374 cp
+
+r1bqkb1r/pp3ppp/5n2/2P1n3/3P4/8/PP2PPPP/RN1QKBNR b KQkq - 0 8    :  -5 cp => eval 198 cp / 161 cp
+
+3r2k1/p1rq1b1p/Qpp2b1P/5p2/1P1PpNp1/4P1P1/PBR2P2/2R3K1 w - - 1 31:  124 cp => eval 300 cp / 230
+
+4r1k1/p5q1/b1p1rb2/2Ppnp2/N3p1pP/PP5P/1B1QPPB1/2RR3K w - - 0 31  :  -71 cp => eval -355 cp / -812 cp
+
+Position inicial brancas jogam sem dama  -101 cp => eval -725 cp / -2249 cp
+
+Position inicial Pretas jogam mas Brancas sem dama  171 cp => eval 506 cp / 9897 cp
+
+Position inicial Brancas jogam mas Pretas sem dama  171 cp => eval 508 cp / 9949 cp
+
+Position inicial Pretas jogam sem dama  -101 cp => eval -724 cp / -2305 cp
+
+Posicao inicial Brancas jogam SEM PEAO (e2): -90 cp => eval -139 cp / -101 cp
+Posicao inicial Pretas jogam mas Brancas SEM PEAO (e2): 172 cp => eval 177 cp / 178 cp
+Posicao inicial Brancas jogam mas Pretas SEM PEAO (e7): 172 cp => eval 177 cp / 181 cp
+Posicao inicial Pretas jogam SEM PEAO (e7): -90 cp => eval -138 cp / -88 cp
+
+Posicao inicial Brancas jogam SEM PEAO (a2): -19 cp => eval -39 cp / -17 cp
+Posicao inicial Pretas jogam mas Brancas SEM PEAO (a2): 93 cp => eval 100 cp / 105 cp
+Posicao inicial Brancas jogam mas Pretas SEM PEAO (a7): 93 cp => eval 99 cp / 109 cp
+Posicao inicial Pretas jogam SEM PEAO (a7): -19 cp => eval -39 cp / -21 cp
+
+Posicao inicial Brancas jogam SEM CAVALO (b1): -12 cp => eval -497 cp / -549 cp
+Posicao inicial Pretas jogam mas Brancas SEM CAVALO (b1): 90 cp => eval 552 cp / 1388 cp
+Posicao inicial Brancas jogam mas Pretas SEM CAVALO (b8): 90 cp => eval 552 cp / 1411 cp
+Posicao inicial Pretas jogam SEM CAVALO (b8): -12 cp => eval -497 cp / -550 cp
+
+Posicao inicial Brancas jogam SEM BISPO (c1): -59 cp => eval -557 cp / -1320 cp
+Posicao inicial Pretas jogam mas Brancas SEM BISPO (c1): 134 cp => eval 626 cp / 1300 cp
+Posicao inicial Brancas jogam mas Pretas SEM BISPO (c8): 134 cp => eval 626 cp / 1300 cp
+Posicao inicial Pretas jogam SEM BISPO (c8): -59 cp => eval -557 cp / -1300 cp
+
+Posicao inicial Brancas jogam SEM TORRE (a1): -53 cp => eval -544 cp / -968 cp
+Posicao inicial Pretas jogam mas Brancas SEM TORRE (a1): 136 cp => eval 552 cp / 5276 cp
+Posicao inicial Brancas jogam mas Pretas SEM TORRE (a8): 136 cp => eval 552 cp / 5287 cp
+Posicao inicial Pretas jogam SEM TORRE (a8): -53 cp => eval -543 cp / -997 cp
+
+Final Torre e Rei (Branco) contra Rei (Preto) => Mate em 15: 876 cp => eval 461 cp / 10016 cp
+
+Final Torre e Rei (Branco) contra Rei (Preto) => Mate em 4: 1098 cp => eval 588 cp / 11617 cp
+
+Final Torre e Rei (Branco) contra Rei e Dama (Preto) => Mate em 14: 965 cp
+
+Final Torre e Rei (Branco) contra Rei e Dama (Preto) => Mate em 18: 913 cp
+
+Final Torre e Rei (Branco) contra Rei e Dama (Preto) => Mate em 22: 786 cp
+
+A sequencia de posi
+deve mostrar aumento progressivo na avalia
+
+8/4k3/1p4p1/7p/8/2N5/B5P1/1K6 w - - 3 4: 463 cp => eval 600 cp
+8/5B2/1N4p1/7p/8/8/6k1/2K5 w - - 0 10: 207 cp => eval 320 cp
+8/8/8/3N4/4B3/6kp/8/5K2 w - - 0 17: 9 plies pra tomar o peao: 520 cp => eval 650 cp
+8/8/8/3N4/8/8/4k1BK/8 w - - 5 24: 650 cp => eval 850 cp
+3k4/8/8/2KN4/6B1/8/8/8 w - - 5 36: 824 cp => eval 1130 cp
