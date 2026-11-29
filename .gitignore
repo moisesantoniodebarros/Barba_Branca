@@ -377,3 +377,13 @@ Melhores_Redes/
 venv/
 .venv/
 __pycache__/
+
+# Backups locais antigos em src/ e include/
+src/ataques-Old_07-11-2025.cpp
+src/ataques_Copia_27-10-2025.cpp
+src/Busca_Melhor_18OUT2026.cpp
+include/ataques-Copia_27-10-2025.h
+include/ataques - Copia_27-10-2025.h
+Barba_Branca_Old.vcxproj
+props/MotorDebug - Copia.props
+props/MotorRelease - Copia.props
