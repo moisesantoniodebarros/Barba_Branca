@@ -20,7 +20,6 @@ namespace NNUE {
     bool Load(const std::string& path);
     bool LoadFromMemory(const void* data, size_t size);
 
-    // Versões rápidas sem std::vector (stack)
     void RefreshAccumulator(Accumulator& acc, const DirtyPiece* pieces, int n_pieces, int perspective, int king_sq);
     void UpdateAccumulator(Accumulator& acc,
         const DirtyPiece* added, int n_added,
@@ -28,7 +27,6 @@ namespace NNUE {
         int perspective,
         int king_sq);
 
-    // Versões antigas mantidas para compatibilidade (Teste 3 / Debug)
     void RefreshAccumulator(Accumulator& acc, const std::vector<DirtyPiece>& pieces, int perspective, int king_sq);
     void UpdateAccumulator(Accumulator& acc,
         const std::vector<DirtyPiece>& added,
@@ -36,6 +34,6 @@ namespace NNUE {
         int perspective,
         int king_sq);
 
-    int Evaluate(const Accumulator& stm_acc, const Accumulator& nstm_acc);
-    int EvaluateEscalarDebug(const Accumulator& stm_acc, const Accumulator& nstm_acc, int& out_max_acc);
+    int Evaluate(const Accumulator& stm_acc, const Accumulator& nstm_acc, int bucket);
+    int EvaluateEscalarDebug(const Accumulator& stm_acc, const Accumulator& nstm_acc, int bucket, int& out_max_acc);
 }

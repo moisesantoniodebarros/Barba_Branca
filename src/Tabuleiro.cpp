@@ -16,6 +16,8 @@
 
 #include <intrin.h> // Para __popcnt64 no Visual Studio
 
+#include <algorithm>
+
 // Imprime um bitboard no formato 8x8 para visualização.
 void print_bitboard(Bitboard bb) {
     std::cout << "\n";
@@ -1079,26 +1081,26 @@ std::string Tabuleiro::gerar_fen() const {
 // =========================================================
 
 int Tabuleiro::avaliar_nnue() const {
-    // A rede neural NNUE funciona sempre relativa ao lado que joga (Side To Move).
-    // Por isso, passamos o acumulador do lado a jogar como primeiro argumento (stm)
-    // e o do oponente como segundo (nstm).
+    const int piece_count = static_cast<int>(__popcnt64(todas_pecas_bb));
+    const int bucket = std::clamp((piece_count - 2) / 8, 0, kOutputBuckets - 1);
 
     if (lado_a_jogar == Cor::Branco) {
-        // Brancas jogam: Perspectiva 0 (Brancas), Oponente 1 (Pretas)
-        return NNUE::Evaluate(acumuladores[0], acumuladores[1]);
+        return NNUE::Evaluate(acumuladores[0], acumuladores[1], bucket);
     }
     else {
-        // Pretas jogam: Perspectiva 1 (Pretas), Oponente 0 (Brancas)
-        return NNUE::Evaluate(acumuladores[1], acumuladores[0]);
+        return NNUE::Evaluate(acumuladores[1], acumuladores[0], bucket);
     }
 }
 
 int Tabuleiro::avaliar_nnue_escalar_debug(int& out_max_acc) const {
+    const int piece_count = static_cast<int>(__popcnt64(todas_pecas_bb));
+    const int bucket = std::clamp((piece_count - 2) / 8, 0, kOutputBuckets - 1);
+
     if (lado_a_jogar == Cor::Branco) {
-        return NNUE::EvaluateEscalarDebug(acumuladores[0], acumuladores[1], out_max_acc);
+        return NNUE::EvaluateEscalarDebug(acumuladores[0], acumuladores[1], bucket, out_max_acc);
     }
     else {
-        return NNUE::EvaluateEscalarDebug(acumuladores[1], acumuladores[0], out_max_acc);
+        return NNUE::EvaluateEscalarDebug(acumuladores[1], acumuladores[0], bucket, out_max_acc);
     }
 }
 

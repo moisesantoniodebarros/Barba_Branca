@@ -369,24 +369,28 @@ int main(int argc, char* argv[]) {
     AvaliacaoPeoes::inicializar_mascaras();
 
     std::string pasta_base = obter_diretorio_do_executavel();
-    std::string versao = "v6_fac";
+    std::string versao = "v7_1024_f6_best";
     bool carregou_nnue = false;
 
     // 1. Tenta carregar a rede embutida dentro do próprio .exe (funciona em qualquer pasta!)
     if (carregar_nnue_embutida()) {
         usa_nnue = true;
         carregou_nnue = true;
-        std::cout << "info string NNUE embutida carregada da memoria do executavel." << std::endl;
+        if (rodar_testes) {
+            std::cout << "info string NNUE embutida carregada da memoria do executavel." << std::endl;
+        }
     }
     else {
         // 2. Fallback automático para o arquivo em disco (caso .rc não esteja incluído)
         std::string pasta_redes = encontrar_pasta_redes(pasta_base);
         if (!pasta_redes.empty()) {
-            std::string caminho_rede = pasta_redes + "/1024_Neuronios/barba_branca_" + versao + ".nnue";
+            std::string caminho_rede = pasta_redes + "/512_Neuronios/barba_branca_" + versao + ".nnue";
             if (NNUE::Load(caminho_rede)) {
                 usa_nnue = true;
                 carregou_nnue = true;
-                std::cout << "info string NNUE carregada do disco: " << caminho_rede << std::endl;
+                if (rodar_testes) {
+                    std::cout << "info string NNUE carregada do disco: " << caminho_rede << std::endl;
+                }
             }
         }
     }
@@ -398,12 +402,16 @@ int main(int argc, char* argv[]) {
     }
     else {
         usa_nnue = false;
-        std::cout << "info string AVISO: Nenhuma NNUE encontrada. Usando avaliacao manual." << std::endl;
+        //if (rodar_testes) {
+            std::cout << "info string AVISO: Nenhuma NNUE encontrada. Usando avaliacao manual." << std::endl;
+        //}
     }
 
     std::string caminho_pesos = pasta_base + "pesos.txt";
     if (PESOS.carregar_de_arquivo(caminho_pesos)) {
+        if (rodar_testes) {
         std::cout << "info string Pesos TXT carregados." << std::endl;
+        }
     }
 
     UCI uci;

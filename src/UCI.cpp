@@ -38,7 +38,8 @@ static bool parece_movimento(const std::string& s) {
         s[3] >= '1' && s[3] <= '8');
 }
 
-static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int move_overhead_ms, int& soft_ms, int& hard_ms) {
+static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int move_overhead_ms,
+    int historico_len, int& soft_ms, int& hard_ms) {
     if (limites.movetime > 0) {
         int folga = (std::min)(move_overhead_ms, limites.movetime / 2);
         int m = (std::max)(1, limites.movetime - folga);
@@ -55,13 +56,17 @@ static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int move
         return;
     }
 
-    int movestogo = (limites.movestogo > 0) ? limites.movestogo : 25;
+    int ply_jogo = (historico_len > 0) ? (historico_len - 1) : 0;
+    int extra_mtg = (ply_jogo < 24) ? (10 - (ply_jogo * 10) / 24) : 0;
+    int movestogo = (limites.movestogo > 0) ? limites.movestogo : (28 + extra_mtg);
+
     int reserva = (tempo > move_overhead_ms + 20) ? move_overhead_ms : (std::max)(1, tempo / 2);
     int max_disponivel = (std::max)(1, tempo - reserva);
 
     int base = (max_disponivel / movestogo) + (inc * 3 / 4);
-    soft_ms = std::clamp(base * 60 / 100, 1, max_disponivel);
-    hard_ms = std::clamp(base * 180 / 100, soft_ms, max_disponivel);
+    soft_ms = std::clamp(base * 90 / 100, 1, max_disponivel);
+    int hard_teto = (max_disponivel > 100) ? (std::max)(soft_ms, max_disponivel * 75 / 100) : max_disponivel;
+    hard_ms = std::clamp(base * 220 / 100, soft_ms, hard_teto);
 }
 
 static uint64_t perft_recursivo(Tabuleiro& tab, int depth) {
@@ -128,13 +133,13 @@ void UCI::loop() {
             }
         }
         else if (token == "test" || token == "--test") {
-            rodar_bateria_testes_nnue("v6_fac");
+            rodar_bateria_testes_nnue("v7.0");
         }
     }
 }
 
 void UCI::cmd_uci() {
-    std::cout << "id name Barba_Branca v6_fac1.2" << std::endl;
+    std::cout << "id name Barba_Branca v7.1" << std::endl;
     std::cout << "id author Moises Barros" << std::endl;
     std::cout << "option name Hash type spin default 64 min 1 max 4096" << std::endl;
     std::cout << "option name Threads type spin default 1 min 1 max 64" << std::endl;
@@ -317,11 +322,12 @@ void UCI::cmd_go(std::istringstream& ss) {
     stop_flag = false;
     Tabuleiro tab_copia = tabuleiro_global;
 
-    thread_busca = std::thread([this, limites, tab_thread = std::move(tab_copia)]() mutable {
+    int hist_len = static_cast<int>(this->historico.size());
+    thread_busca = std::thread([this, limites, hist_len, tab_thread = std::move(tab_copia)]() mutable {
         int soft_ms = 0;
         int hard_ms = 0;
         if (!limites.infinite && limites.depth == 0) {
-            calcular_limites_tempo(limites, tab_thread.get_lado_a_jogar(), this->move_overhead_ms, soft_ms, hard_ms);
+            calcular_limites_tempo(limites, tab_thread.get_lado_a_jogar(), this->move_overhead_ms, hist_len, soft_ms, hard_ms);
         }
 
         this->busca_engine.procurar_melhor_lance(
@@ -361,7 +367,7 @@ void UCI::sincronizar_thread() {
 
 int UCI::alocar_tempo(const LimitsType& limites, Cor lado) {
     int soft_ms = 0, hard_ms = 0;
-    calcular_limites_tempo(limites, lado, move_overhead_ms, soft_ms, hard_ms);
+    calcular_limites_tempo(limites, lado, move_overhead_ms, static_cast<int>(historico.size()), soft_ms, hard_ms);
     return soft_ms;
 }
 

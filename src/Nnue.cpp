@@ -53,7 +53,7 @@ namespace NNUE {
 
             for (int i = 0; i < kHiddenSize; i += 16) {
                 __m256i v_acc = _mm256_load_si256((__m256i*) & acc.values[i]);
-                __m256i v_w = _mm256_loadu_si256((__m256i*) & weights[i]);
+                __m256i v_w = _mm256_loadu_si256((const __m256i*) & weights[i]);
                 v_acc = _mm256_add_epi16(v_acc, v_w);
                 _mm256_store_si256((__m256i*) & acc.values[i], v_acc);
             }
@@ -73,7 +73,7 @@ namespace NNUE {
             const int16_t* weights = g_Network.feature_weights[idx];
             for (int i = 0; i < kHiddenSize; i += 16) {
                 __m256i v_acc = _mm256_load_si256((__m256i*) & acc.values[i]);
-                __m256i v_w = _mm256_loadu_si256((__m256i*) & weights[i]);
+                __m256i v_w = _mm256_loadu_si256((const __m256i*) & weights[i]);
                 v_acc = _mm256_sub_epi16(v_acc, v_w);
                 _mm256_store_si256((__m256i*) & acc.values[i], v_acc);
             }
@@ -86,7 +86,7 @@ namespace NNUE {
             const int16_t* weights = g_Network.feature_weights[idx];
             for (int i = 0; i < kHiddenSize; i += 16) {
                 __m256i v_acc = _mm256_load_si256((__m256i*) & acc.values[i]);
-                __m256i v_w = _mm256_loadu_si256((__m256i*) & weights[i]);
+                __m256i v_w = _mm256_loadu_si256((const __m256i*) & weights[i]);
                 v_acc = _mm256_add_epi16(v_acc, v_w);
                 _mm256_store_si256((__m256i*) & acc.values[i], v_acc);
             }
@@ -112,70 +112,89 @@ namespace NNUE {
         return _mm_cvtsi128_si32(vlow);
     }
 
-    int Evaluate(const Accumulator& stm_acc, const Accumulator& nstm_acc) {
+    int Evaluate(const Accumulator& stm_acc, const Accumulator& nstm_acc, int bucket) {
         if (!g_Loaded) return 0;
+        if (bucket < 0) bucket = 0;
+        if (bucket >= kOutputBuckets) bucket = kOutputBuckets - 1;
 
+        const __m256i v_zero = _mm256_setzero_si256();
+        const __m256i v_max = _mm256_set1_epi16(kQA);
         __m256i v_sum = _mm256_setzero_si256();
-        __m256i v_zero = _mm256_setzero_si256();
-        __m256i v_max = _mm256_set1_epi16(637);
+        int64_t total_sum = g_Network.output_bias[bucket];
 
         auto process_layer = [&](const int16_t* acc_values, const int16_t* weights) {
             for (int i = 0; i < kHiddenSize; i += 16) {
-                __m256i v = _mm256_load_si256((__m256i*) & acc_values[i]);
+                __m256i v = _mm256_load_si256((const __m256i*) & acc_values[i]);
                 v = _mm256_max_epi16(v_zero, _mm256_min_epi16(v_max, v));
-                __m256i w = _mm256_loadu_si256((__m256i*) & weights[i]);
-                __m256i prod = _mm256_madd_epi16(v, w);
+                __m256i v2 = _mm256_srli_epi16(_mm256_mullo_epi16(v, v), 1);
+                __m256i w = _mm256_loadu_si256((const __m256i*) & weights[i]);
+                __m256i prod = _mm256_madd_epi16(v2, w);
                 v_sum = _mm256_add_epi32(v_sum, prod);
+
+                if ((i & 127) == 112) {
+                    total_sum += hsum_epi32(v_sum);
+                    v_sum = _mm256_setzero_si256();
+                }
             }
             };
 
-        process_layer(stm_acc.values, g_Network.output_weights);
-        process_layer(nstm_acc.values, &g_Network.output_weights[kHiddenSize]);
+        const int16_t* out_w = g_Network.output_weights[bucket];
+        process_layer(stm_acc.values, out_w);
+        process_layer(nstm_acc.values, &out_w[kHiddenSize]);
 
-        int32_t final_sum = hsum_epi32(v_sum) + g_Network.output_bias;
-        int64_t scaled_eval = ((int64_t)final_sum * kScale) / ((int64_t)kQA * kQB);
+        total_sum += hsum_epi32(v_sum);
+
+        constexpr int64_t kDivisor = (static_cast<int64_t>(kQA) * kQA * kQB) / 2;
+        int64_t scaled_eval = (total_sum * kScale) / kDivisor;
 
         if (scaled_eval > 30000) scaled_eval = 30000;
         if (scaled_eval < -30000) scaled_eval = -30000;
 
-        return (int)scaled_eval;
+        return static_cast<int>(scaled_eval);
     }
 
-    int EvaluateEscalarDebug(const Accumulator& stm_acc, const Accumulator& nstm_acc, int& out_max_acc) {
+    int EvaluateEscalarDebug(const Accumulator& stm_acc, const Accumulator& nstm_acc, int bucket, int& out_max_acc) {
         if (!g_Loaded) return 0;
+        if (bucket < 0) bucket = 0;
+        if (bucket >= kOutputBuckets) bucket = kOutputBuckets - 1;
 
         static bool printed_consts = false;
         if (!printed_consts) {
-            std::cout << "info string Consts: kHiddenSize=" << kHiddenSize
+            std::cout << "info string Consts v7 (SCReLU): kHiddenSize=" << kHiddenSize
+                << " kOutputBuckets=" << kOutputBuckets
                 << " kQA=" << kQA
                 << " kQB=" << kQB
                 << " kScale=" << kScale << "\n";
             printed_consts = true;
         }
 
+        const int16_t* out_w = g_Network.output_weights[bucket];
         int max_abs = 0;
-        int64_t final_sum = g_Network.output_bias;
+        int64_t final_sum = g_Network.output_bias[bucket];
 
         for (int i = 0; i < kHiddenSize; ++i) {
             int a = stm_acc.values[i];
             int abs_a = (a < 0) ? -a : a;
             if (abs_a > max_abs) max_abs = abs_a;
 
-            int64_t v = (a < 0) ? 0 : (a > 637 ? 637 : a);
-            final_sum += v * static_cast<int64_t>(g_Network.output_weights[i]);
+            int32_t v = (a < 0) ? 0 : (a > kQA ? kQA : a);
+            int32_t v2 = (v * v) >> 1;
+            final_sum += static_cast<int64_t>(v2) * static_cast<int64_t>(out_w[i]);
         }
         for (int i = 0; i < kHiddenSize; ++i) {
             int a = nstm_acc.values[i];
             int abs_a = (a < 0) ? -a : a;
             if (abs_a > max_abs) max_abs = abs_a;
 
-            int64_t v = (a < 0) ? 0 : (a > 637 ? 637 : a);
-            final_sum += v * static_cast<int64_t>(g_Network.output_weights[kHiddenSize + i]);
+            int32_t v = (a < 0) ? 0 : (a > kQA ? kQA : a);
+            int32_t v2 = (v * v) >> 1;
+            final_sum += static_cast<int64_t>(v2) * static_cast<int64_t>(out_w[kHiddenSize + i]);
         }
 
         out_max_acc = max_abs;
 
-        int64_t scaled_eval = (final_sum * kScale) / (static_cast<int64_t>(kQA) * kQB);
+        constexpr int64_t kDivisor = (static_cast<int64_t>(kQA) * kQA * kQB) / 2;
+        int64_t scaled_eval = (final_sum * kScale) / kDivisor;
         if (scaled_eval > 30000) scaled_eval = 30000;
         if (scaled_eval < -30000) scaled_eval = -30000;
 

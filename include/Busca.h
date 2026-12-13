@@ -41,8 +41,8 @@ public:
     }
 
 private:
-    int alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa, int beta, int ply, bool cut_node, bool allow_null = true);
-    int quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply);
+    int alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa, int beta, int ply,
+        bool cut_node, bool allow_null = true, Movimento excluded_move = Movimento());    int quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply);
 
     void executar_worker_auxiliar(int worker_id, Tabuleiro tab_local, int profundidade_max);
     bool verificar_parada();
