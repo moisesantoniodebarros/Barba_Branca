@@ -5,7 +5,7 @@
 #include <vector>
 
 struct alignas(64) Accumulator {
-    int16_t values[kHiddenSize];
+    int16_t values[kMaxHiddenSize];
 };
 
 struct DirtyPiece {
@@ -19,6 +19,11 @@ struct DirtyPiece {
 namespace NNUE {
     bool Load(const std::string& path);
     bool LoadFromMemory(const void* data, size_t size);
+
+    int GetOutputBuckets();
+    const NNUERuntimeConfig& GetConfig();
+    void SetNetworkName(const std::string& name);
+    const std::string& GetNetworkName();
 
     void RefreshAccumulator(Accumulator& acc, const DirtyPiece* pieces, int n_pieces, int perspective, int king_sq);
     void UpdateAccumulator(Accumulator& acc,

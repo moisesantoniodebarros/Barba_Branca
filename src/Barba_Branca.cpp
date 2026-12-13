@@ -374,6 +374,7 @@ int main(int argc, char* argv[]) {
 
     // 1. Tenta carregar a rede embutida dentro do próprio .exe (funciona em qualquer pasta!)
     if (carregar_nnue_embutida()) {
+        NNUE::SetNetworkName(versao);
         usa_nnue = true;
         carregou_nnue = true;
         if (rodar_testes) {

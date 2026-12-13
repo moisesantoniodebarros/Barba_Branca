@@ -1082,7 +1082,7 @@ std::string Tabuleiro::gerar_fen() const {
 
 int Tabuleiro::avaliar_nnue() const {
     const int piece_count = static_cast<int>(__popcnt64(todas_pecas_bb));
-    const int bucket = std::clamp((piece_count - 2) / 8, 0, kOutputBuckets - 1);
+    const int bucket = std::clamp((piece_count - 2) / 8, 0, NNUE::GetOutputBuckets() - 1);
 
     if (lado_a_jogar == Cor::Branco) {
         return NNUE::Evaluate(acumuladores[0], acumuladores[1], bucket);
@@ -1094,7 +1094,7 @@ int Tabuleiro::avaliar_nnue() const {
 
 int Tabuleiro::avaliar_nnue_escalar_debug(int& out_max_acc) const {
     const int piece_count = static_cast<int>(__popcnt64(todas_pecas_bb));
-    const int bucket = std::clamp((piece_count - 2) / 8, 0, kOutputBuckets - 1);
+    const int bucket = std::clamp((piece_count - 2) / 8, 0, NNUE::GetOutputBuckets() - 1);
 
     if (lado_a_jogar == Cor::Branco) {
         return NNUE::EvaluateEscalarDebug(acumuladores[0], acumuladores[1], bucket, out_max_acc);

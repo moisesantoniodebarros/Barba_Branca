@@ -38,6 +38,8 @@ static bool parece_movimento(const std::string& s) {
         s[3] >= '1' && s[3] <= '8');
 }
 
+
+
 static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int move_overhead_ms,
     int historico_len, int& soft_ms, int& hard_ms) {
     if (limites.movetime > 0) {
@@ -58,10 +60,28 @@ static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int move
 
     int ply_jogo = (historico_len > 0) ? (historico_len - 1) : 0;
     int extra_mtg = (ply_jogo < 24) ? (10 - (ply_jogo * 10) / 24) : 0;
-    int movestogo = (limites.movestogo > 0) ? limites.movestogo : (28 + extra_mtg);
+
+    int movestogo;
+    if (limites.movestogo > 0) {
+        movestogo = limites.movestogo;
+    }
+    else if (inc == 0) {
+        movestogo = 42 + extra_mtg;
+        if (tempo < 30000) movestogo = 55;
+        if (tempo < 10000) movestogo = 70;
+    }
+    else {
+        movestogo = 28 + extra_mtg;
+    }
 
     int reserva = (tempo > move_overhead_ms + 20) ? move_overhead_ms : (std::max)(1, tempo / 2);
     int max_disponivel = (std::max)(1, tempo - reserva);
+
+    if (inc == 0 && tempo <= 2000) {
+        soft_ms = (std::min)(15, max_disponivel);
+        hard_ms = (std::min)(40, max_disponivel);
+        return;
+    }
 
     int base = (max_disponivel / movestogo) + (inc * 3 / 4);
     soft_ms = std::clamp(base * 90 / 100, 1, max_disponivel);
@@ -139,7 +159,7 @@ void UCI::loop() {
 }
 
 void UCI::cmd_uci() {
-    std::cout << "id name Barba_Branca v7.1" << std::endl;
+    std::cout << "id name Barba_Branca v7.2 (" << NNUE::GetNetworkName() << ")" << std::endl;
     std::cout << "id author Moises Barros" << std::endl;
     std::cout << "option name Hash type spin default 64 min 1 max 4096" << std::endl;
     std::cout << "option name Threads type spin default 1 min 1 max 64" << std::endl;
@@ -222,6 +242,7 @@ void UCI::cmd_setoption(std::istringstream& ss) {
         }
         else {
             if (NNUE::Load(valor)) {
+                NNUE::SetNetworkName(valor);
                 usa_nnue = true;
                 tabuleiro_global.set_from_fen(tabuleiro_global.gerar_fen());
                 std::cout << "info string NNUE carregada via EvalFile: " << valor << std::endl;

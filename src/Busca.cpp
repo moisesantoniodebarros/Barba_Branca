@@ -25,6 +25,9 @@ constexpr int MATE_IN_MAX_PLY = VALOR_MATE - MAX_PROFUNDIDADE_BUSCA;
 constexpr int INFINITO_LOCAL = 32000;
 constexpr int EVAL_NONE = -32001;
 
+constexpr int CORR_SIZE = 16384;
+constexpr uint64_t CORR_MASK = CORR_SIZE - 1;
+
 const int VALOR_PECA_SEE[6] = { 100, 320, 330, 500, 900, 20000 };
 
 static int LMR_TABLE[64][64];
@@ -50,12 +53,17 @@ struct SearchWorker {
     Movimento move_stack[MAX_PROFUNDIDADE_BUSCA]{};
     int piece_stack[MAX_PROFUNDIDADE_BUSCA]{};
     int to_stack[MAX_PROFUNDIDADE_BUSCA]{};
+    EstadoTabuleiro st_stack[MAX_PROFUNDIDADE_BUSCA]{};
 
     Movimento killer_moves[MAX_PROFUNDIDADE_BUSCA][2]{};
     Movimento counter_moves[2][64][64]{};
     int history_moves[2][64][64]{};
     int16_t cont_history[12][64][12][64]{};
     int cap_history[12][64][6]{};
+
+    int16_t pawn_corr[2][CORR_SIZE]{};
+    int16_t wnp_corr[2][CORR_SIZE]{};
+    int16_t bnp_corr[2][CORR_SIZE]{};
 
     Movimento pv_table[MAX_PROFUNDIDADE_BUSCA][MAX_PROFUNDIDADE_BUSCA]{};
     int pv_length[MAX_PROFUNDIDADE_BUSCA]{};
@@ -64,6 +72,9 @@ struct SearchWorker {
         std::memset(history_moves, 0, sizeof(history_moves));
         std::memset(cont_history, 0, sizeof(cont_history));
         std::memset(cap_history, 0, sizeof(cap_history));
+        std::memset(pawn_corr, 0, sizeof(pawn_corr));
+        std::memset(wnp_corr, 0, sizeof(wnp_corr));
+        std::memset(bnp_corr, 0, sizeof(bnp_corr));
         for (int c = 0; c < 2; ++c) {
             for (int de = 0; de < 64; ++de) {
                 for (int para = 0; para < 64; ++para) {
@@ -106,6 +117,56 @@ static inline void atualizar_hist_i16(int16_t& entry, int bonus) {
     int v = static_cast<int>(entry);
     v += bonus - v * std::abs(bonus) / 16384;
     entry = static_cast<int16_t>(std::clamp(v, -16384, 16384));
+}
+
+static inline uint64_t hash_bb_rapido(uint64_t x, uint64_t y) {
+    uint64_t h = x * 0x9E3779B97F4A7C15ULL ^ (y * 0xBF58476D1CE4E5B9ULL);
+    h ^= h >> 30;
+    h *= 0xBF58476D1CE4E5B9ULL;
+    h ^= h >> 27;
+    return h;
+}
+
+static inline void obter_indices_corr(const Tabuleiro& tab, size_t& p_idx, size_t& w_idx, size_t& b_idx) {
+    uint64_t wp = tab.get_pecas(Cor::Branco, TipoPeca::Peao);
+    uint64_t bp = tab.get_pecas(Cor::Preto, TipoPeca::Peao);
+    uint64_t wnp = tab.get_pecas_por_cor(Cor::Branco) ^ wp;
+    uint64_t bnp = tab.get_pecas_por_cor(Cor::Preto) ^ bp;
+
+    p_idx = static_cast<size_t>(hash_bb_rapido(wp, bp) & CORR_MASK);
+    w_idx = static_cast<size_t>(hash_bb_rapido(wnp, 0x517CC1B727220A95ULL) & CORR_MASK);
+    b_idx = static_cast<size_t>(hash_bb_rapido(bnp, 0x94D049BB133111EBULL) & CORR_MASK);
+}
+
+static inline int corrigir_eval(const SearchWorker& w, const Tabuleiro& tab, int raw_eval) {
+    if (std::abs(raw_eval) >= MATE_IN_MAX_PLY) return raw_eval;
+    int us = to_u8(tab.get_lado_a_jogar());
+    size_t p_idx, w_idx, b_idx;
+    obter_indices_corr(tab, p_idx, w_idx, b_idx);
+
+    int corr = (static_cast<int>(w.pawn_corr[us][p_idx])
+        + static_cast<int>(w.wnp_corr[us][w_idx])
+        + static_cast<int>(w.bnp_corr[us][b_idx])) / 256;
+    corr = std::clamp(corr, -120, 120);
+    return std::clamp(raw_eval + corr, -MATE_IN_MAX_PLY + 1, MATE_IN_MAX_PLY - 1);
+}
+
+static inline void atualizar_corrhist(SearchWorker& w, const Tabuleiro& tab, int depth, int err) {
+    int us = to_u8(tab.get_lado_a_jogar());
+    size_t p_idx, w_idx, b_idx;
+    obter_indices_corr(tab, p_idx, w_idx, b_idx);
+
+    int weight = std::min(depth * depth + 2 * depth, 128);
+    int clamped_err = std::clamp(err, -128, 128);
+    auto upd = [&](int16_t& entry) {
+        int v = static_cast<int>(entry);
+        v += (clamped_err * weight) / 8 - (v * weight) / 2048;
+        entry = static_cast<int16_t>(std::clamp(v, -10240, 10240));
+        };
+
+    upd(w.pawn_corr[us][p_idx]);
+    upd(w.wnp_corr[us][w_idx]);
+    upd(w.bnp_corr[us][b_idx]);
 }
 
 static inline bool esta_em_xeque(const Tabuleiro& tab) {
@@ -939,7 +1000,9 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
 
 int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa, int beta, int ply,
     bool cut_node, bool allow_null, Movimento excluded_move) {
-    if (ply >= MAX_PLY_SAFE) return Avaliacao::avaliar(tab);
+    if (ply >= MAX_PLY_SAFE) {
+        return corrigir_eval(w, tab, Avaliacao::avaliar(tab));
+    }
 
     if ((w.nodes_local & 4095) == 0) {
         if (w.nodes_local > w.nodes_flushed) {
@@ -1006,7 +1069,8 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
     bool improving = false;
 
     if (!em_xeque) {
-        stat_eval = Avaliacao::avaliar(tab);
+        int raw_eval = Avaliacao::avaliar(tab);
+        stat_eval = corrigir_eval(w, tab, raw_eval);
         if (!in_singular) w.eval_stack[ply] = stat_eval;
         if (ply >= 2 && w.eval_stack[ply - 2] != EVAL_NONE) {
             improving = (stat_eval > w.eval_stack[ply - 2]);
@@ -1035,13 +1099,12 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         // 3. NULL MOVE PRUNING
         if (allow_null && profundidade >= 3 && stat_eval >= beta && tab.tem_pecas_nao_peao(tab.get_lado_a_jogar())) {
             int R = 3 + profundidade / 4 + std::min((stat_eval - beta) / 200, 3);
-            EstadoTabuleiro st_null;
             w.move_stack[ply] = Movimento();
             w.piece_stack[ply] = -1;
             w.to_stack[ply] = -1;
-            tab.fazer_lance_nulo(st_null);
+            tab.fazer_lance_nulo(w.st_stack[ply]);
             int score = -alphabeta(w, tab, profundidade - 1 - R, -beta, -beta + 1, ply + 1, !cut_node, false);
-            tab.desfazer_lance_nulo(st_null);
+            tab.desfazer_lance_nulo(w.st_stack[ply]);
 
             if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
@@ -1084,12 +1147,12 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                     w.piece_stack[ply] = peca_id_em(tab, pm.de);
                     w.to_stack[ply] = to_u8(pm.para);
 
-                    EstadoTabuleiro st = tab.fazer_movimento(pm);
+                    w.st_stack[ply] = tab.fazer_movimento(pm);
                     int pc_score = -quiesce(w, tab, -pc_beta, -pc_beta + 1, ply + 1);
                     if (pc_score >= pc_beta && !stop_flag->load(std::memory_order_relaxed)) {
                         pc_score = -alphabeta(w, tab, profundidade - 4, -pc_beta, -pc_beta + 1, ply + 1, !cut_node, true);
                     }
-                    tab.desfazer_movimento(pm, st);
+                    tab.desfazer_movimento(pm, w.st_stack[ply]);
 
                     if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
@@ -1198,7 +1261,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                     if (ply < MAX_PLY_SAFE - 10) extension = 1;
                 }
                 else if (singular_beta >= beta) {
-                    return beta; // Multi-Cut
+                    return beta;
                 }
                 else if (score_tt >= beta) {
                     extension = -1;
@@ -1210,7 +1273,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         w.piece_stack[ply] = p_mov;
         w.to_stack[ply] = to_u8(m.para);
 
-        EstadoTabuleiro st = tab.fazer_movimento(m);
+        w.st_stack[ply] = tab.fazer_movimento(m);
         moves_searched++;
 
         if (is_quiet && quiets_count < MAX_LANCES_POR_POSICAO) {
@@ -1261,7 +1324,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
             }
         }
 
-        tab.desfazer_movimento(m, st);
+        tab.desfazer_movimento(m, w.st_stack[ply]);
         if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
         if (score > best_score) {
@@ -1321,6 +1384,11 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                                 atualizar_hist_i16(w.cont_history[w.piece_stack[ply - 2]][w.to_stack[ply - 2]][qp][to_u8(qm.para)], malus);
                             }
                         }
+
+                        if (!in_singular && !em_xeque && std::abs(score) < MATE_IN_MAX_PLY &&
+                            std::abs(stat_eval) < MATE_IN_MAX_PLY && score > stat_eval) {
+                            atualizar_corrhist(w, tab, profundidade, score - stat_eval);
+                        }
                     }
                     else if (is_capture) {
                         atualizar_hist_i32(w.cap_history[p_mov][to_u8(m.para)][to_u8(m.peca_capturada)], bonus);
@@ -1347,6 +1415,18 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
     }
 
     if (!in_singular) {
+        if (!em_xeque && std::abs(best_score) < MATE_IN_MAX_PLY && std::abs(stat_eval) < MATE_IN_MAX_PLY) {
+            bool best_is_quiet = (best_move.de == best_move.para) ||
+                (best_move.peca_capturada == TipoPeca::NUM_TIPOS &&
+                    (best_move.flag & MovimentoFlag::Promocao) == MovimentoFlag::Nenhum);
+
+            if (best_is_quiet) {
+                if (tt_flag == FlagTT::Exato || (tt_flag == FlagTT::LimiteSuperior && !pruned_any && best_score < stat_eval)) {
+                    atualizar_corrhist(w, tab, profundidade, best_score - stat_eval);
+                }
+            }
+        }
+
         int tt_score = (tt_flag == FlagTT::LimiteSuperior && pruned_any) ? alfa : best_score;
         tt.salvar(key, profundidade, score_to_tt(tt_score, ply), tt_flag, best_move, ply);
     }
@@ -1358,7 +1438,7 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
     if (ply >= MAX_PLY_SAFE) {
         qsearch_estouros.fetch_add(1, std::memory_order_relaxed);
         if (esta_em_xeque(tab)) return -VALOR_MATE + ply;
-        return Avaliacao::avaliar(tab);
+        return corrigir_eval(w, tab, Avaliacao::avaliar(tab));
     }
     if ((w.nodes_local & 2047) == 0 && w.id == 0) verificar_parada();
     if (stop_flag->load(std::memory_order_relaxed)) return 0;
@@ -1383,7 +1463,7 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
     int best_score = -INFINITO_LOCAL;
 
     if (!em_xeque) {
-        stand_pat = Avaliacao::avaliar(tab);
+        stand_pat = corrigir_eval(w, tab, Avaliacao::avaliar(tab));
         if (stand_pat >= beta) return beta;
         if (stand_pat > alfa) alfa = stand_pat;
         best_score = stand_pat;
@@ -1419,11 +1499,11 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
             }
         }
 
-        EstadoTabuleiro st = tab.fazer_movimento(m);
+        w.st_stack[ply] = tab.fazer_movimento(m);
         moves_searched++;
 
         int score = -quiesce(w, tab, -beta, -alfa, ply + 1);
-        tab.desfazer_movimento(m, st);
+        tab.desfazer_movimento(m, w.st_stack[ply]);
         if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
         if (score > best_score) {
