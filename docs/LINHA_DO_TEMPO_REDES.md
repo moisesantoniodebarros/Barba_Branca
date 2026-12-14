@@ -115,10 +115,8 @@
 
 ### Motor `v7.2` — Correction History + Blindagem de Stack & `inc=0` (Passo 3 — 13/12/2026)
 - **Mesma rede principal:** `v7_1024_f6_best` embutida (compatível com todas as redes v3..v7).
-- **Novidades C++ (`Busca.cpp`, `UCI.cpp`):**
-  - `Correction History` em 3 tabelas (`pawn_corr`, `wnp_corr`, `bnp_corr`, `16.384` entradas por cor, clamp `±120 cp`) aplicado em `alphabeta()` e `quiesce()` para corrigir vieses sistemáticos de avaliação em finais assimétricos.
-  - `EstadoTabuleiro st_stack[MAX_PROFUNDIDADE_BUSCA]` movido para o heap do `SearchWorker` (redução de `~12+ KB/ply` na stack).
-  - Ajuste defensivo de tempo em `UCI.cpp` exclusivo para partidas sem incremento (`inc == 0`: `movestogo 42..70` e resposta de `15 ms` abaixo de `2s`).
+- **Novidades C++ (Nnue.cpp, Busca.cpp, UCI.cpp): Sistema Multi-Rede (0x77332211/212/213) com loop AVX2 em blocos de 128 sem branch (+10% NPS: 508 kNPS no Kiwipete depth 14), st_stack no heap e ajuste defensivo de tempo para inc == 0 (Correction History removido após teste mostrar -14,6 Elo).
+Match v7.2 vs v7.1 (500 partidas 5+0.1): 91 - 83 - 326 (50,8%) → +5,6 ± 18,0 Elo (LOS 72,8%, 0 derrotas por tempo; ~+66 Elo sobre a v7.0).
 
 ---
 
