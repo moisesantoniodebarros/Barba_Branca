@@ -21,6 +21,9 @@ namespace NNUE {
     bool LoadFromMemory(const void* data, size_t size);
 
     int GetOutputBuckets();
+    int GetOutputBucket(int piece_count);
+    bool NeedsRefresh(int perspective, int old_king_sq, int new_king_sq);
+
     const NNUERuntimeConfig& GetConfig();
     void SetNetworkName(const std::string& name);
     const std::string& GetNetworkName();

@@ -214,6 +214,8 @@ private:
     // Helper para converter tipos do seu motor para o formato da rede
     void atualizar_acumuladores_do_zero();
 
+    void atualizar_acumulador_perspectiva(int perspective);
+
 };
 
 #endif // TABULEIRO_H

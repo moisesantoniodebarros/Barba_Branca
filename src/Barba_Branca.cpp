@@ -166,6 +166,72 @@ void testar_espelhamento_nnue() {
         << " | DifTotal=" << DifTotal << " cp ===\n\n";
 }
 
+// Espelha qualquer FEN horizontalmente (colunas a <-> h) para validar HM da v8
+std::string espelhar_fen_horizontal(const std::string& fen) {
+    std::istringstream iss(fen);
+    std::string board, stm, castling, ep, halfmove = "0", fullmove = "1";
+    iss >> board >> stm >> castling >> ep;
+    if (iss >> halfmove) iss >> fullmove;
+
+    std::stringstream ss(board);
+    std::string rank, novo_board;
+    bool primeiro = true;
+    while (std::getline(ss, rank, '/')) {
+        if (!primeiro) novo_board += '/';
+        primeiro = false;
+        novo_board.append(rank.rbegin(), rank.rend());
+    }
+
+    std::string novo_ep = "-";
+    if (ep != "-" && ep.size() == 2) {
+        novo_ep = ep;
+        novo_ep[0] = static_cast<char>('h' - (ep[0] - 'a'));
+    }
+
+    return novo_board + " " + stm + " - " + novo_ep + " " + halfmove + " " + fullmove;
+}
+
+void testar_espelhamento_horizontal_nnue() {
+    if (!NNUE::GetConfig().use_hm) {
+        std::cout << "info string === TESTE 1B: ESPELHAMENTO HORIZONTAL (HM=OFF nesta rede, pulado) ===\n\n";
+        return;
+    }
+
+    struct CasoHM { const char* nome; const char* fen; };
+    CasoHM casos[] = {
+        {"1. Roque Curto vs Longo Sim", "r2q1rk1/ppp2ppp/2n2n2/3pp3/3PP3/2N2N2/PPP2PPP/R2Q1RK1 w - - 0 10"},
+        {"2. Meio-jogo Assimetrico",    "2r2rk1/1p1qbppp/p2p1n2/4p3/4P3/1NN1BP2/PPP1Q1PP/2KR3R w - - 0 14"},
+        {"3. Final Rei na Coluna H/A",  "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"},
+        {"4. Final Torre Fileira 7",    "7r/4kp1p/1p3p2/8/8/2N3P1/PP3P1P/3K4 b - - 2 26"},
+        {"5. Ataque Rei em g1/b1",      "r1bq1rk1/pp2b1pp/1np1pp2/4N2Q/2BP4/2PR4/P4PPP/R1B3K1 w - - 0 13"}
+    };
+
+    int dif_total = 0;
+    int falhas = 0;
+    std::cout << "info string === TESTE 1B: ESPELHAMENTO HORIZONTAL (HM a <-> h) ===\n";
+
+    Tabuleiro tab;
+    for (const auto& c : casos) {
+        tab.set_from_fen(c.fen);
+        int s1 = tab.avaliar_nnue();
+
+        tab.set_from_fen(espelhar_fen_horizontal(c.fen));
+        int s2 = tab.avaliar_nnue();
+
+        int diff = std::abs(s1 - s2);
+        dif_total += diff;
+        if (diff != 0) falhas++;
+
+        std::cout << "info string " << c.nome
+            << " | ORIG=" << s1 << " cp"
+            << " | HM=" << s2 << " cp"
+            << " | DIFF=" << diff << " cp"
+            << (diff == 0 ? " [OK]" : " [FALHA]") << "\n";
+    }
+    std::cout << "info string === RESUMO TESTE 1B: Falhas=" << falhas
+        << " | DifTotal=" << dif_total << " cp ===\n\n";
+}
+
 void testar_escala_material_nnue() {
     struct Caso { const char* nome; const char* fen; };
     Caso casos[] = {
@@ -216,6 +282,7 @@ void testar_avx2_vs_escalar() {
 
 void rodar_bateria_testes_nnue(const std::string& versao) {
     testar_espelhamento_nnue();
+    testar_espelhamento_horizontal_nnue();
     testar_escala_material_nnue();
     testar_avx2_vs_escalar();
 

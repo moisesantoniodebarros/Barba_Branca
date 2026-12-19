@@ -102,6 +102,25 @@ void Tabuleiro::atualizar_acumuladores_do_zero() {
     NNUE::RefreshAccumulator(acumuladores[1], todas_pecas, n_pecas, 1, k_sq_black);
 }
 
+void Tabuleiro::atualizar_acumulador_perspectiva(int perspective) {
+    DirtyPiece todas_pecas[32];
+    int n_pecas = 0;
+
+    for (int i = 0; i < 64; ++i) {
+        Peca p = posicoes[i];
+        if (p != Peca::PecaNula && n_pecas < 32) {
+            todas_pecas[n_pecas++] = DirtyPiece(
+                tipo_nnue(tipo_da_peca(p)),
+                cor_nnue(cor_da_peca(p)),
+                i
+            );
+        }
+    }
+
+    int k_sq = to_u8(get_casa_rei(perspective == 0 ? Cor::Branco : Cor::Preto));
+    NNUE::RefreshAccumulator(acumuladores[perspective], todas_pecas, n_pecas, perspective, k_sq);
+}
+
 /**
  * @brief Coloca uma peça em uma casa, atualizando todas as estruturas de dados.
  */
@@ -598,22 +617,26 @@ EstadoTabuleiro Tabuleiro::fazer_movimento(const Movimento& mov) {
     chave_zobrist ^= Zobrist::lado_preto_key;
 
     // ---------------------------------------------------------
-    // ATUALIZAÇÃO NNUE
+    // ATUALIZAÇÃO NNUE (refresh seletivo por perspectiva + HM)
     // ---------------------------------------------------------
-    bool rei_se_moveu = false;
-    for (int i = 0; i < n_added; ++i) {
-        if (added[i].pieceType == 5) { // 5 = Rei
-            rei_se_moveu = true;
-            break;
-        }
-    }
+    if (pt_mov == 5) { // Rei se moveu
+        const int king_persp = c_us;
+        const int other_persp = 1 - c_us;
+        const int old_k = to_u8(mov.de);
+        const int new_k = to_u8(mov.para);
+        const int k_other = to_u8(get_casa_rei(other_persp == 0 ? Cor::Branco : Cor::Preto));
 
-    if (rei_se_moveu) {
-        atualizar_acumuladores_do_zero();
+        if (NNUE::NeedsRefresh(king_persp, old_k, new_k)) {
+            atualizar_acumulador_perspectiva(king_persp);
+        }
+        else {
+            NNUE::UpdateAccumulator(acumuladores[king_persp], added, n_added, removed, n_removed, king_persp, new_k);
+        }
+        NNUE::UpdateAccumulator(acumuladores[other_persp], added, n_added, removed, n_removed, other_persp, k_other);
     }
     else {
-        int k_sq_white = to_u8(get_casa_rei(Cor::Branco));
-        int k_sq_black = to_u8(get_casa_rei(Cor::Preto));
+        const int k_sq_white = to_u8(get_casa_rei(Cor::Branco));
+        const int k_sq_black = to_u8(get_casa_rei(Cor::Preto));
 
         NNUE::UpdateAccumulator(acumuladores[0], added, n_added, removed, n_removed, 0, k_sq_white);
         NNUE::UpdateAccumulator(acumuladores[1], added, n_added, removed, n_removed, 1, k_sq_black);
@@ -642,7 +665,7 @@ EstadoTabuleiro Tabuleiro::fazer_movimento(const Movimento& mov) {
         NNUE::RefreshAccumulator(ref0, todas_pecas_dbg, 0, k_w);
         NNUE::RefreshAccumulator(ref1, todas_pecas_dbg, 1, k_b);
 
-        constexpr int n_elems = sizeof(acumuladores[0].values) / sizeof(acumuladores[0].values[0]);
+        const int n_elems = NNUE::GetConfig().hidden_size;
         for (int i = 0; i < n_elems; ++i) {
             if (acumuladores[0].values[i] != ref0.values[i] ||
                 acumuladores[1].values[i] != ref1.values[i]) {
@@ -1082,7 +1105,7 @@ std::string Tabuleiro::gerar_fen() const {
 
 int Tabuleiro::avaliar_nnue() const {
     const int piece_count = static_cast<int>(__popcnt64(todas_pecas_bb));
-    const int bucket = std::clamp((piece_count - 2) / 8, 0, NNUE::GetOutputBuckets() - 1);
+    const int bucket = NNUE::GetOutputBucket(piece_count);
 
     if (lado_a_jogar == Cor::Branco) {
         return NNUE::Evaluate(acumuladores[0], acumuladores[1], bucket);
@@ -1094,7 +1117,7 @@ int Tabuleiro::avaliar_nnue() const {
 
 int Tabuleiro::avaliar_nnue_escalar_debug(int& out_max_acc) const {
     const int piece_count = static_cast<int>(__popcnt64(todas_pecas_bb));
-    const int bucket = std::clamp((piece_count - 2) / 8, 0, NNUE::GetOutputBuckets() - 1);
+    const int bucket = NNUE::GetOutputBucket(piece_count);
 
     if (lado_a_jogar == Cor::Branco) {
         return NNUE::EvaluateEscalarDebug(acumuladores[0], acumuladores[1], bucket, out_max_acc);

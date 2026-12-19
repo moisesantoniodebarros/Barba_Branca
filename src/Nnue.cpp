@@ -13,8 +13,43 @@ namespace NNUE {
     bool g_Loaded = false;
     std::string g_NetworkName = "unknown";
 
+    // Mapa simétrico de 16 King Buckets com Espelhamento Horizontal (v8)
+    // Fileiras 1-2: 1 bucket por casa espelhada; 3-4: 2x1; 5-8: 2x2
+    constexpr int kKingBucketMap16[64] = {
+         0,  1,  2,  3,   3,  2,  1,  0,
+         4,  5,  6,  7,   7,  6,  5,  4,
+         8,  8,  9,  9,   9,  9,  8,  8,
+        10, 10, 11, 11,  11, 11, 10, 10,
+        12, 12, 13, 13,  13, 13, 12, 12,
+        12, 12, 13, 13,  13, 13, 12, 12,
+        14, 14, 15, 15,  15, 15, 14, 14,
+        14, 14, 15, 15,  15, 15, 14, 14
+    };
+
     int GetOutputBuckets() {
         return g_Config.output_buckets;
+    }
+
+    int GetOutputBucket(int piece_count) {
+        const int buckets = g_Config.output_buckets;
+        if (buckets <= 1) return 0;
+        int b = (piece_count - 2) >> g_Config.bucket_shift;
+        if (b < 0) return 0;
+        if (b >= buckets) return buckets - 1;
+        return b;
+    }
+
+    static inline int GetKingBucketState(int perspective, int king_sq) {
+        const int final_ksq = (perspective == 1) ? (king_sq ^ 56) : king_sq;
+        if (!g_Config.use_hm) {
+            return final_ksq; // v6 / v7: cada casa do rei é um bucket
+        }
+        const int hm_bit = (final_ksq & 4) ? 1 : 0;
+        return (hm_bit << 5) | kKingBucketMap16[final_ksq];
+    }
+
+    bool NeedsRefresh(int perspective, int old_king_sq, int new_king_sq) {
+        return GetKingBucketState(perspective, old_king_sq) != GetKingBucketState(perspective, new_king_sq);
     }
 
     const NNUERuntimeConfig& GetConfig() {
@@ -29,23 +64,37 @@ namespace NNUE {
         return g_NetworkName;
     }
 
-    int CalculateIndex(int pt, int c, int sq, int perspective, int k_sq) {
+    inline int CalculateIndex(int pt, int c, int sq, int perspective, int k_sq) {
         int final_sq = sq;
         int final_ksq = k_sq;
         if (perspective == 1) {
-            final_sq = final_sq ^ 56;
-            final_ksq = final_ksq ^ 56;
+            final_sq ^= 56;
+            final_ksq ^= 56;
         }
-        int king_offset = final_ksq * 768;
-        int piece_offset = c * 384 + pt * 64 + final_sq;
-        return king_offset + piece_offset;
+
+        int king_bucket;
+        if (g_Config.use_hm) {
+            if (final_ksq & 4) {
+                final_sq ^= 7;
+            }
+            king_bucket = kKingBucketMap16[final_ksq];
+        }
+        else {
+            king_bucket = final_ksq;
+        }
+
+        return king_bucket * 768 + c * 384 + pt * 64 + final_sq;
     }
 
     static bool DetectarConfig(uint32_t magic, size_t size, NNUERuntimeConfig& cfg) {
         if (magic == kMagicV6 && size == 25167366ULL) {
             cfg.magic = magic;
+            cfg.input_size = kInputSize;
+            cfg.king_buckets = 64;
+            cfg.use_hm = false;
             cfg.hidden_size = 256;
             cfg.output_buckets = 1;
+            cfg.bucket_shift = 0;
             cfg.qa = 255;
             cfg.qb = 64;
             cfg.scale = 100;
@@ -56,8 +105,12 @@ namespace NNUE {
         }
         if (magic == kMagicV6 && size == 100669446ULL) {
             cfg.magic = magic;
+            cfg.input_size = kInputSize;
+            cfg.king_buckets = 64;
+            cfg.use_hm = false;
             cfg.hidden_size = 1024;
             cfg.output_buckets = 1;
+            cfg.bucket_shift = 0;
             cfg.qa = 255;
             cfg.qb = 64;
             cfg.scale = 100;
@@ -68,8 +121,12 @@ namespace NNUE {
         }
         if (magic == kMagicV7_512 && size == 50340884ULL) {
             cfg.magic = magic;
+            cfg.input_size = kInputSize;
+            cfg.king_buckets = 64;
+            cfg.use_hm = false;
             cfg.hidden_size = 512;
             cfg.output_buckets = 4;
+            cfg.bucket_shift = 3;
             cfg.qa = 255;
             cfg.qb = 256;
             cfg.scale = 100;
@@ -80,8 +137,28 @@ namespace NNUE {
         }
         if (magic == kMagicV7_1024 && size == 100681748ULL) {
             cfg.magic = magic;
+            cfg.input_size = kInputSize;
+            cfg.king_buckets = 64;
+            cfg.use_hm = false;
             cfg.hidden_size = 1024;
             cfg.output_buckets = 4;
+            cfg.bucket_shift = 3;
+            cfg.qa = 255;
+            cfg.qb = 256;
+            cfg.scale = 100;
+            cfg.crelu_max = 255;
+            cfg.activation = NNUEActivation::SCReLU;
+            cfg.divisor = (static_cast<int64_t>(cfg.qa) * cfg.qa * cfg.qb) / 2;
+            return true;
+        }
+        if (magic == kMagicV8_1536 && size == 37800996ULL) {
+            cfg.magic = magic;
+            cfg.input_size = kInputSizeV8;
+            cfg.king_buckets = 16;
+            cfg.use_hm = true;
+            cfg.hidden_size = 1536;
+            cfg.output_buckets = 8;
+            cfg.bucket_shift = 2;
             cfg.qa = 255;
             cfg.qb = 256;
             cfg.scale = 100;
@@ -105,8 +182,15 @@ namespace NNUE {
             return false;
         }
 
+        if (cfg.hidden_size > kMaxHiddenSize || cfg.output_buckets > kMaxOutputBuckets) {
+            return false;
+        }
+        if (static_cast<size_t>(cfg.input_size) * cfg.hidden_size > kMaxFeatureWeights) {
+            return false;
+        }
+
         size_t off = sizeof(uint32_t);
-        const size_t fw_bytes = static_cast<size_t>(kInputSize) * cfg.hidden_size * sizeof(int16_t);
+        const size_t fw_bytes = static_cast<size_t>(cfg.input_size) * cfg.hidden_size * sizeof(int16_t);
         const size_t fb_bytes = static_cast<size_t>(cfg.hidden_size) * sizeof(int16_t);
         const size_t ow_row_bytes = static_cast<size_t>(2 * cfg.hidden_size) * sizeof(int16_t);
 
@@ -161,7 +245,7 @@ namespace NNUE {
 
         for (int j = 0; j < n_pieces; ++j) {
             const DirtyPiece& p = pieces[j];
-            if (p.pieceType == 5 && p.square == king_sq) continue;
+            if (p.pieceType == 5 && p.color == perspective) continue;
             int rel_color = (p.color == perspective) ? 0 : 1;
             int idx = CalculateIndex(p.pieceType, rel_color, p.square, perspective, king_sq);
 
@@ -185,7 +269,7 @@ namespace NNUE {
 
         for (int j = 0; j < n_removed; ++j) {
             const DirtyPiece& p = removed[j];
-            if (p.pieceType == 5 && p.square == king_sq) continue;
+            if (p.pieceType == 5 && p.color == perspective) continue;
             int rel_color = (p.color == perspective) ? 0 : 1;
             int idx = CalculateIndex(p.pieceType, rel_color, p.square, perspective, king_sq);
             const int16_t* weights = &g_Network.feature_weights[static_cast<size_t>(idx) * H];
@@ -198,7 +282,7 @@ namespace NNUE {
         }
         for (int j = 0; j < n_added; ++j) {
             const DirtyPiece& p = added[j];
-            if (p.pieceType == 5 && p.square == king_sq) continue;
+            if (p.pieceType == 5 && p.color == perspective) continue;
             int rel_color = (p.color == perspective) ? 0 : 1;
             int idx = CalculateIndex(p.pieceType, rel_color, p.square, perspective, king_sq);
             const int16_t* weights = &g_Network.feature_weights[static_cast<size_t>(idx) * H];
@@ -293,8 +377,10 @@ namespace NNUE {
             std::cout << "info string Consts ("
                 << (g_Config.activation == NNUEActivation::SCReLU ? "SCReLU" : "CReLU")
                 << "): Magic=0x" << std::hex << g_Config.magic << std::dec
+                << " KingBuckets=" << g_Config.king_buckets
+                << " HM=" << (g_Config.use_hm ? "ON" : "OFF")
                 << " Hidden=" << g_Config.hidden_size
-                << " Buckets=" << g_Config.output_buckets
+                << " OutBuckets=" << g_Config.output_buckets
                 << " QA=" << g_Config.qa
                 << " QB=" << g_Config.qb
                 << " CReLUMax=" << g_Config.crelu_max
