@@ -436,7 +436,7 @@ int main(int argc, char* argv[]) {
     AvaliacaoPeoes::inicializar_mascaras();
 
     std::string pasta_base = obter_diretorio_do_executavel();
-    std::string versao = "v7_1024_f6_best";
+    std::string versao = "v8_1536_rede1_best2";
     bool carregou_nnue = false;
 
     // 1. Tenta carregar a rede embutida dentro do próprio .exe (funciona em qualquer pasta!)
