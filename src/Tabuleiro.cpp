@@ -9,6 +9,7 @@
 #include <string>
 #include <sstream>
 #include <cctype> // Para isdigit
+#include <cstring>
 
 #include <iostream>
 
@@ -79,7 +80,6 @@ namespace {
 // IMPLEMENTAÇÃO DOS HELPERS PRIVADOS (colocar/remover/mover)
 // =========================================================
 
-// Adicione isso no final de set_from_fen ou crie um método auxiliar
 void Tabuleiro::atualizar_acumuladores_do_zero() {
     DirtyPiece todas_pecas[32];
     int n_pecas = 0;
@@ -98,8 +98,8 @@ void Tabuleiro::atualizar_acumuladores_do_zero() {
     int k_sq_white = to_u8(get_casa_rei(Cor::Branco));
     int k_sq_black = to_u8(get_casa_rei(Cor::Preto));
 
-    NNUE::RefreshAccumulator(acumuladores[0], todas_pecas, n_pecas, 0, k_sq_white);
-    NNUE::RefreshAccumulator(acumuladores[1], todas_pecas, n_pecas, 1, k_sq_black);
+    NNUE::RefreshAccumulator(acc_atual(0), todas_pecas, n_pecas, 0, k_sq_white);
+    NNUE::RefreshAccumulator(acc_atual(1), todas_pecas, n_pecas, 1, k_sq_black);
 }
 
 void Tabuleiro::atualizar_acumulador_perspectiva(int perspective) {
@@ -118,7 +118,7 @@ void Tabuleiro::atualizar_acumulador_perspectiva(int perspective) {
     }
 
     int k_sq = to_u8(get_casa_rei(perspective == 0 ? Cor::Branco : Cor::Preto));
-    NNUE::RefreshAccumulator(acumuladores[perspective], todas_pecas, n_pecas, perspective, k_sq);
+    NNUE::RefreshAccumulator(acc_atual(perspective), todas_pecas, n_pecas, perspective, k_sq);
 }
 
 /**
@@ -493,8 +493,7 @@ EstadoTabuleiro Tabuleiro::fazer_movimento(const Movimento& mov) {
         chave_zobrist,
         casa_en_passant,
         permissoes_roque,
-        contador_regra50,
-        { acumuladores[0], acumuladores[1] }
+        contador_regra50        
     };
 
     // Atualiza contadores básicos
@@ -617,8 +616,11 @@ EstadoTabuleiro Tabuleiro::fazer_movimento(const Movimento& mov) {
     chave_zobrist ^= Zobrist::lado_preto_key;
 
     // ---------------------------------------------------------
-    // ATUALIZAÇÃO NNUE (refresh seletivo por perspectiva + HM)
-    // ---------------------------------------------------------
+        // ATUALIZAÇÃO NNUE (Pilha Circular + Update Fundido AVX2)
+        // ---------------------------------------------------------
+    const int prev_ply = acc_ply;
+    acc_ply = (acc_ply + 1) & ACC_STACK_MASK;
+
     if (pt_mov == 5) { // Rei se moveu
         const int king_persp = c_us;
         const int other_persp = 1 - c_us;
@@ -630,16 +632,26 @@ EstadoTabuleiro Tabuleiro::fazer_movimento(const Movimento& mov) {
             atualizar_acumulador_perspectiva(king_persp);
         }
         else {
-            NNUE::UpdateAccumulator(acumuladores[king_persp], added, n_added, removed, n_removed, king_persp, new_k);
+            NNUE::UpdateAccumulatorCopy(
+                acc_stack[acc_ply].acc[king_persp],
+                acc_stack[prev_ply].acc[king_persp],
+                added, n_added, removed, n_removed, king_persp, new_k);
         }
-        NNUE::UpdateAccumulator(acumuladores[other_persp], added, n_added, removed, n_removed, other_persp, k_other);
+        NNUE::UpdateAccumulatorCopy(
+            acc_stack[acc_ply].acc[other_persp],
+            acc_stack[prev_ply].acc[other_persp],
+            added, n_added, removed, n_removed, other_persp, k_other);
     }
     else {
         const int k_sq_white = to_u8(get_casa_rei(Cor::Branco));
         const int k_sq_black = to_u8(get_casa_rei(Cor::Preto));
 
-        NNUE::UpdateAccumulator(acumuladores[0], added, n_added, removed, n_removed, 0, k_sq_white);
-        NNUE::UpdateAccumulator(acumuladores[1], added, n_added, removed, n_removed, 1, k_sq_black);
+        NNUE::UpdateAccumulatorCopy(
+            acc_stack[acc_ply].acc[0], acc_stack[prev_ply].acc[0],
+            added, n_added, removed, n_removed, 0, k_sq_white);
+        NNUE::UpdateAccumulatorCopy(
+            acc_stack[acc_ply].acc[1], acc_stack[prev_ply].acc[1],
+            added, n_added, removed, n_removed, 1, k_sq_black);
     }
 
 #ifndef NDEBUG
@@ -667,13 +679,13 @@ EstadoTabuleiro Tabuleiro::fazer_movimento(const Movimento& mov) {
 
         const int n_elems = NNUE::GetConfig().hidden_size;
         for (int i = 0; i < n_elems; ++i) {
-            if (acumuladores[0].values[i] != ref0.values[i] ||
-                acumuladores[1].values[i] != ref1.values[i]) {
+            if (acc_atual(0).values[i] != ref0.values[i] ||
+                acc_atual(1).values[i] != ref1.values[i]) {
                 std::cout << "\n[ERRO TESTE 3 - DESSINCRONIA NNUE]\n"
                     << "Lance: " << mov.to_uci_string()
                     << " | i=" << i
-                    << " | inc0=" << acumuladores[0].values[i] << " ref0=" << ref0.values[i]
-                    << " | inc1=" << acumuladores[1].values[i] << " ref1=" << ref1.values[i]
+                    << " | inc0=" << acc_atual(0).values[i] << " ref0=" << ref0.values[i]
+                    << " | inc1=" << acc_atual(1).values[i] << " ref1=" << ref1.values[i]
                     << "\nFEN apos lance: " << gerar_fen() << "\n";
                 std::exit(1);
             }
@@ -772,10 +784,9 @@ EstadoTabuleiro Tabuleiro::fazer_movimento(const Movimento& mov) {
 // IMPLEMENTAÇÃO DE DESFAZER MOVIMENTO (COM NNUE)
 // =========================================================
 
-void Tabuleiro::desfazer_movimento(const Movimento& mov, const EstadoTabuleiro& estado_antigo) {
-    // 1. Restaura os acumuladores NNUE (Simplesmente copia de volta o que foi salvo)
-    acumuladores[0] = estado_antigo.acumuladores_salvos[0];
-    acumuladores[1] = estado_antigo.acumuladores_salvos[1];
+void Tabuleiro::desfazer_movimento(const Movimento& mov, const EstadoTabuleiro& estado_antigo) {    
+    // 1. Restaura acumuladores NNUE em O(1) (zero cópia!)
+    acc_ply = (acc_ply - 1) & ACC_STACK_MASK;
 
     // 2. Restaura estado do tabuleiro (lado, roque, ep, contadores)
     lado_a_jogar = (lado_a_jogar == Cor::Branco) ? Cor::Preto : Cor::Branco;
@@ -876,8 +887,45 @@ bool Tabuleiro::tem_pecas_nao_peao(Cor cor) const {
 }
 
 
-Tabuleiro::Tabuleiro() {
+Tabuleiro::Tabuleiro()
+    : acc_stack(std::make_unique<AccumulatorPair[]>(ACC_STACK_SIZE)), acc_ply(0)
+{
     limpar();
+}
+
+void Tabuleiro::copiar_campos_basicos(const Tabuleiro& other) {
+    std::memcpy(posicoes, other.posicoes, sizeof(posicoes));
+    std::memcpy(pecas_bb, other.pecas_bb, sizeof(pecas_bb));
+    std::memcpy(pecas_por_cor_bb, other.pecas_por_cor_bb, sizeof(pecas_por_cor_bb));
+    todas_pecas_bb = other.todas_pecas_bb;
+    lado_a_jogar = other.lado_a_jogar;
+    permissoes_roque = other.permissoes_roque;
+    casa_en_passant = other.casa_en_passant;
+    contador_regra50 = other.contador_regra50;
+    contador_ply = other.contador_ply;
+    chave_zobrist = other.chave_zobrist;
+}
+
+Tabuleiro::Tabuleiro(const Tabuleiro& other)
+    : acc_stack(std::make_unique<AccumulatorPair[]>(ACC_STACK_SIZE)), acc_ply(0)
+{
+    copiar_campos_basicos(other);
+    if (other.acc_stack) {
+        acc_stack[0] = other.acc_stack[other.acc_ply];
+    }
+}
+
+Tabuleiro& Tabuleiro::operator=(const Tabuleiro& other) {
+    if (this == &other) return *this;
+    copiar_campos_basicos(other);
+    if (!acc_stack) {
+        acc_stack = std::make_unique<AccumulatorPair[]>(ACC_STACK_SIZE);
+    }
+    acc_ply = 0;
+    if (other.acc_stack) {
+        acc_stack[0] = other.acc_stack[other.acc_ply];
+    }
+    return *this;
 }
 
 void Tabuleiro::limpar() {
@@ -899,6 +947,8 @@ void Tabuleiro::limpar() {
     contador_regra50 = 0;
     contador_ply = 0;
     chave_zobrist = 0ULL;
+
+    acc_ply = 0;
 }
 
 void Tabuleiro::set_peca(Casa casa, Peca peca) {
@@ -1108,10 +1158,10 @@ int Tabuleiro::avaliar_nnue() const {
     const int bucket = NNUE::GetOutputBucket(piece_count);
 
     if (lado_a_jogar == Cor::Branco) {
-        return NNUE::Evaluate(acumuladores[0], acumuladores[1], bucket);
+        return NNUE::Evaluate(acc_atual(0), acc_atual(1), bucket);
     }
     else {
-        return NNUE::Evaluate(acumuladores[1], acumuladores[0], bucket);
+        return NNUE::Evaluate(acc_atual(1), acc_atual(0), bucket);
     }
 }
 
@@ -1120,10 +1170,10 @@ int Tabuleiro::avaliar_nnue_escalar_debug(int& out_max_acc) const {
     const int bucket = NNUE::GetOutputBucket(piece_count);
 
     if (lado_a_jogar == Cor::Branco) {
-        return NNUE::EvaluateEscalarDebug(acumuladores[0], acumuladores[1], bucket, out_max_acc);
+        return NNUE::EvaluateEscalarDebug(acc_atual(0), acc_atual(1), bucket, out_max_acc);
     }
     else {
-        return NNUE::EvaluateEscalarDebug(acumuladores[1], acumuladores[0], bucket, out_max_acc);
+        return NNUE::EvaluateEscalarDebug(acc_atual(1), acc_atual(0), bucket, out_max_acc);
     }
 }
 

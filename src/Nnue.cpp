@@ -295,6 +295,111 @@ namespace NNUE {
         }
     }
 
+    void UpdateAccumulatorCopy(Accumulator& dst, const Accumulator& src,
+        const DirtyPiece* added, int n_added,
+        const DirtyPiece* removed, int n_removed,
+        int perspective, int king_sq)
+    {
+        const int H = g_Config.hidden_size;
+
+        int rem_idx[4];
+        int nr = 0;
+        for (int j = 0; j < n_removed; ++j) {
+            const DirtyPiece& p = removed[j];
+            if (p.pieceType == 5 && p.color == perspective) continue;
+            int rel_color = (p.color == perspective) ? 0 : 1;
+            rem_idx[nr++] = CalculateIndex(p.pieceType, rel_color, p.square, perspective, king_sq);
+        }
+
+        int add_idx[4];
+        int na = 0;
+        for (int j = 0; j < n_added; ++j) {
+            const DirtyPiece& p = added[j];
+            if (p.pieceType == 5 && p.color == perspective) continue;
+            int rel_color = (p.color == perspective) ? 0 : 1;
+            add_idx[na++] = CalculateIndex(p.pieceType, rel_color, p.square, perspective, king_sq);
+        }
+
+        const int16_t* s = src.values;
+        int16_t* d = dst.values;
+
+        if (nr == 1 && na == 1) {
+            // Caso mais comum (~75%): lance quieto ou promoção
+            const int16_t* r0 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[0]) * H];
+            const int16_t* a0 = &g_Network.feature_weights[static_cast<size_t>(add_idx[0]) * H];
+            for (int i = 0; i < H; i += 64) {
+                for (int k = 0; k < 64; k += 16) {
+                    __m256i v = _mm256_load_si256((const __m256i*) & s[i + k]);
+                    v = _mm256_sub_epi16(v, _mm256_loadu_si256((const __m256i*) & r0[i + k]));
+                    v = _mm256_add_epi16(v, _mm256_loadu_si256((const __m256i*) & a0[i + k]));
+                    _mm256_store_si256((__m256i*) & d[i + k], v);
+                }
+            }
+        }
+        else if (nr == 2 && na == 1) {
+            // Captura normal ou en passant
+            const int16_t* r0 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[0]) * H];
+            const int16_t* r1 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[1]) * H];
+            const int16_t* a0 = &g_Network.feature_weights[static_cast<size_t>(add_idx[0]) * H];
+            for (int i = 0; i < H; i += 64) {
+                for (int k = 0; k < 64; k += 16) {
+                    __m256i v = _mm256_load_si256((const __m256i*) & s[i + k]);
+                    v = _mm256_sub_epi16(v, _mm256_loadu_si256((const __m256i*) & r0[i + k]));
+                    v = _mm256_sub_epi16(v, _mm256_loadu_si256((const __m256i*) & r1[i + k]));
+                    v = _mm256_add_epi16(v, _mm256_loadu_si256((const __m256i*) & a0[i + k]));
+                    _mm256_store_si256((__m256i*) & d[i + k], v);
+                }
+            }
+        }
+        else if (nr == 2 && na == 2) {
+            // Roque (perspectiva do adversário)
+            const int16_t* r0 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[0]) * H];
+            const int16_t* r1 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[1]) * H];
+            const int16_t* a0 = &g_Network.feature_weights[static_cast<size_t>(add_idx[0]) * H];
+            const int16_t* a1 = &g_Network.feature_weights[static_cast<size_t>(add_idx[1]) * H];
+            for (int i = 0; i < H; i += 64) {
+                for (int k = 0; k < 64; k += 16) {
+                    __m256i v = _mm256_load_si256((const __m256i*) & s[i + k]);
+                    v = _mm256_sub_epi16(v, _mm256_loadu_si256((const __m256i*) & r0[i + k]));
+                    v = _mm256_sub_epi16(v, _mm256_loadu_si256((const __m256i*) & r1[i + k]));
+                    v = _mm256_add_epi16(v, _mm256_loadu_si256((const __m256i*) & a0[i + k]));
+                    v = _mm256_add_epi16(v, _mm256_loadu_si256((const __m256i*) & a1[i + k]));
+                    _mm256_store_si256((__m256i*) & d[i + k], v);
+                }
+            }
+        }
+        else if (nr == 1 && na == 0) {
+            // Captura de rei permanecendo no mesmo King Bucket e mesmo lado HM
+            const int16_t* r0 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[0]) * H];
+            for (int i = 0; i < H; i += 64) {
+                for (int k = 0; k < 64; k += 16) {
+                    __m256i v = _mm256_load_si256((const __m256i*) & s[i + k]);
+                    v = _mm256_sub_epi16(v, _mm256_loadu_si256((const __m256i*) & r0[i + k]));
+                    _mm256_store_si256((__m256i*) & d[i + k], v);
+                }
+            }
+        }
+        else {
+            std::memcpy(d, s, static_cast<size_t>(H) * sizeof(int16_t));
+            for (int j = 0; j < nr; ++j) {
+                const int16_t* r = &g_Network.feature_weights[static_cast<size_t>(rem_idx[j]) * H];
+                for (int i = 0; i < H; i += 16) {
+                    __m256i v = _mm256_load_si256((__m256i*) & d[i]);
+                    v = _mm256_sub_epi16(v, _mm256_loadu_si256((const __m256i*) & r[i]));
+                    _mm256_store_si256((__m256i*) & d[i], v);
+                }
+            }
+            for (int j = 0; j < na; ++j) {
+                const int16_t* a = &g_Network.feature_weights[static_cast<size_t>(add_idx[j]) * H];
+                for (int i = 0; i < H; i += 16) {
+                    __m256i v = _mm256_load_si256((__m256i*) & d[i]);
+                    v = _mm256_add_epi16(v, _mm256_loadu_si256((const __m256i*) & a[i]));
+                    _mm256_store_si256((__m256i*) & d[i], v);
+                }
+            }
+        }
+    }
+
     void RefreshAccumulator(Accumulator& acc, const std::vector<DirtyPiece>& pieces, int perspective, int king_sq) {
         RefreshAccumulator(acc, pieces.data(), static_cast<int>(pieces.size()), perspective, king_sq);
     }

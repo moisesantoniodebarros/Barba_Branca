@@ -8,6 +8,10 @@ struct alignas(64) Accumulator {
     int16_t values[kMaxHiddenSize];
 };
 
+struct alignas(64) AccumulatorPair {
+    Accumulator acc[2]; // [0]=Branco, [1]=Preto
+};
+
 struct DirtyPiece {
     int pieceType; // 0..5
     int color;     // 0=Branco, 1=Preto
@@ -30,6 +34,12 @@ namespace NNUE {
 
     void RefreshAccumulator(Accumulator& acc, const DirtyPiece* pieces, int n_pieces, int perspective, int king_sq);
     void UpdateAccumulator(Accumulator& acc,
+        const DirtyPiece* added, int n_added,
+        const DirtyPiece* removed, int n_removed,
+        int perspective,
+        int king_sq);
+
+    void UpdateAccumulatorCopy(Accumulator& dst, const Accumulator& src,
         const DirtyPiece* added, int n_added,
         const DirtyPiece* removed, int n_removed,
         int perspective,
