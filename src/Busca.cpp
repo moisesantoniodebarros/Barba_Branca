@@ -50,6 +50,7 @@ struct SearchWorker {
     Movimento move_stack[MAX_PROFUNDIDADE_BUSCA]{};
     int piece_stack[MAX_PROFUNDIDADE_BUSCA]{};
     int to_stack[MAX_PROFUNDIDADE_BUSCA]{};
+    int double_extensions[MAX_PROFUNDIDADE_BUSCA]{};
     EstadoTabuleiro st_stack[MAX_PROFUNDIDADE_BUSCA]{};
 
     Movimento killer_moves[MAX_PROFUNDIDADE_BUSCA][2]{};
@@ -84,8 +85,26 @@ struct SearchWorker {
             piece_stack[i] = -1;
             to_stack[i] = -1;
             eval_stack[i] = EVAL_NONE;
+            double_extensions[i] = 0;
             pv_length[i] = 0;
         }
+    }
+    void envelhecer_historicos() {
+        for (int c = 0; c < 2; ++c)
+            for (int f = 0; f < 64; ++f)
+                for (int t = 0; t < 64; ++t)
+                    history_moves[c][f][t] /= 2;
+
+        for (int p1 = 0; p1 < 12; ++p1)
+            for (int t1 = 0; t1 < 64; ++t1)
+                for (int p2 = 0; p2 < 12; ++p2)
+                    for (int t2 = 0; t2 < 64; ++t2)
+                        cont_history[p1][t1][p2][t2] = static_cast<int16_t>(cont_history[p1][t1][p2][t2] / 2);
+
+        for (int p = 0; p < 12; ++p)
+            for (int t = 0; t < 64; ++t)
+                for (int cap = 0; cap < 6; ++cap)
+                    cap_history[p][t][cap] /= 2;
     }
 };
 
@@ -377,7 +396,7 @@ namespace SEE_Local {
 
     inline int calcular(const Tabuleiro& tab, const Movimento& mov) {
         bool is_promo = ((mov.flag & MovimentoFlag::Promocao) != MovimentoFlag::Nenhum);
-        if (mov.peca_capturada == TipoPeca::NUM_TIPOS && !is_promo) return 0;
+        if ((mov.flag & MovimentoFlag::Roque) != MovimentoFlag::Nenhum) return 0;
 
         int valores_troca[32] = {};
         int indice = 0;
@@ -783,6 +802,10 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
 
     tt.nova_busca();
 
+    for (auto& w : workers) {
+        w->envelhecer_historicos();
+    }
+
     SearchWorker& w0 = *workers[0];
     w0.limpar_busca();
 
@@ -969,6 +992,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
     w.pv_length[ply] = 0;
     if (!in_singular) {
         w.eval_stack[ply] = EVAL_NONE;
+        w.double_extensions[ply] = (ply > 0) ? w.double_extensions[ply - 1] : 0;
         if (ply > 0) {
             if (is_draw(w, tab, ply)) return 0;
         }
@@ -991,6 +1015,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
     EntradaTT tte_local;
     bool tt_hit = (!in_singular) && tt.ler(key, tte_local);
     Movimento tt_move = tt_hit ? tte_local.melhor_lance : Movimento();
+    const bool tt_capture = (tt_move.de != tt_move.para) && (tt_move.peca_capturada != TipoPeca::NUM_TIPOS);
     if (tt_hit && !is_pv && ply > 0 && tte_local.profundidade >= profundidade) {
         int score_tt = score_from_tt(tte_local.pontuacao, ply);
         if (tte_local.flag == FlagTT::Exato) return score_tt;
@@ -1150,26 +1175,25 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         }
 
         if (!is_pv && !em_xeque && !in_singular && moves_searched > 0) {
-            if (is_quiet && profundidade <= 4) {
-                bool da_xeque = lance_da_xeque(tab, m);
-
+            if (is_quiet && profundidade <= 5) {
                 int lmp_threshold = improving ? (4 + 2 * profundidade * profundidade) : (3 + profundidade * profundidade);
-                if (moves_searched >= lmp_threshold && !da_xeque) {
-                    pruned_any = true;
-                    continue;
-                }
-
-                if (profundidade <= 3 && hist_score < -2500 * profundidade && !da_xeque) {
-                    pruned_any = true;
-                    continue;
-                }
-
-                if (alfa < MATE_IN_MAX_PLY && alfa > -MATE_IN_MAX_PLY) {
+                bool podar_lmp = (profundidade <= 4 && moves_searched >= lmp_threshold);
+                bool podar_hist = (profundidade <= 3 && hist_score < -2500 * profundidade);
+                bool podar_fut = false;
+                if (profundidade <= 4 && alfa < MATE_IN_MAX_PLY && alfa > -MATE_IN_MAX_PLY) {
                     int fut_margin = (improving ? 130 : 95) * profundidade;
-                    if (stat_eval + fut_margin <= alfa && !da_xeque) {
+                    podar_fut = (stat_eval + fut_margin <= alfa);
+                }
+
+                if (podar_lmp || podar_hist || podar_fut) {
+                    if (!lance_da_xeque(tab, m)) {
                         pruned_any = true;
                         continue;
                     }
+                }
+                else if (SEE_Local::calcular(tab, m) < -65 * profundidade && !lance_da_xeque(tab, m)) {
+                    pruned_any = true;
+                    continue;
                 }
             }
             else if (is_bad_capture && profundidade <= 4 && !is_promotion) {
@@ -1195,7 +1219,13 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                 if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
                 if (se_score < singular_beta) {
-                    if (ply < MAX_PLY_SAFE - 10) extension = 1;
+                    if (ply < MAX_PLY_SAFE - 10) {
+                        extension = 1;
+                        if (!is_pv && se_score < singular_beta - 25 && w.double_extensions[ply] < 6) {
+                            extension = 2;
+                            w.double_extensions[ply]++;
+                        }
+                    }
                 }
                 else if (singular_beta >= beta) {
                     return beta;
@@ -1239,6 +1269,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                 if (!is_pv) reducao++;
                 if (cut_node) reducao++;
                 if (!improving) reducao++;
+                if (tt_capture) reducao++;
 
                 if (m == w.killer_moves[ply][0] || m == w.killer_moves[ply][1] || m == cm) reducao--;
                 if (esta_em_xeque(tab)) reducao--;
@@ -1254,7 +1285,11 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
             score = -alphabeta(w, tab, new_depth - reducao, -(alfa + 1), -alfa, ply + 1, true, true);
 
             if (score > alfa && reducao > 0) {
-                score = -alphabeta(w, tab, new_depth, -(alfa + 1), -alfa, ply + 1, !cut_node, true);
+                int research_depth = new_depth;
+                if (score > best_score + 55 + 2 * new_depth && ply < MAX_PLY_SAFE - 10) {
+                    research_depth++;
+                }
+                score = -alphabeta(w, tab, research_depth, -(alfa + 1), -alfa, ply + 1, !cut_node, true);
             }
 
             if (score > alfa && score < beta) {

@@ -159,7 +159,7 @@ void UCI::loop() {
 }
 
 void UCI::cmd_uci() {
-    std::cout << "id name Barba_Branca v8.1 (" << NNUE::GetNetworkName() << ")" << std::endl;
+    std::cout << "id name Barba_Branca v8.2 (" << NNUE::GetNetworkName() << ")" << std::endl;
     std::cout << "id author Moises Barros" << std::endl;
     std::cout << "option name Hash type spin default 64 min 1 max 4096" << std::endl;
     std::cout << "option name Threads type spin default 1 min 1 max 64" << std::endl;
