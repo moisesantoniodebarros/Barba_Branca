@@ -153,13 +153,13 @@ void UCI::loop() {
             }
         }
         else if (token == "test" || token == "--test") {
-            rodar_bateria_testes_nnue("v7.0");
+            rodar_bateria_testes_nnue(NNUE::GetNetworkName());
         }
     }
 }
 
 void UCI::cmd_uci() {
-    std::cout << "id name Barba_Branca v7.2 (" << NNUE::GetNetworkName() << ")" << std::endl;
+    std::cout << "id name Barba_Branca v8.0 (" << NNUE::GetNetworkName() << ")" << std::endl;
     std::cout << "id author Moises Barros" << std::endl;
     std::cout << "option name Hash type spin default 64 min 1 max 4096" << std::endl;
     std::cout << "option name Threads type spin default 1 min 1 max 64" << std::endl;
