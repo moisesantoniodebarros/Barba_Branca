@@ -49,31 +49,32 @@ void TabelaTransposicao::redimensionar(size_t tamanho_mb) {
     if (tamanho_mb < 1) tamanho_mb = 1;
     if (tamanho_mb > 4096) tamanho_mb = 4096;
 
-    size_t max_entradas = (tamanho_mb * 1024ULL * 1024ULL) / sizeof(EntradaTTSlot);
-    if (max_entradas < 2) max_entradas = 2;
+    size_t max_buckets = (tamanho_mb * 1024ULL * 1024ULL) / sizeof(BucketTT);
+    if (max_buckets < 2) max_buckets = 2;
 
-    // Maior potência de 2 menor ou igual a max_entradas (não ultrapassa os MB pedidos)
     size_t pow2 = 1;
-    while ((pow2 << 1) <= max_entradas) {
+    while ((pow2 << 1) <= max_buckets) {
         pow2 <<= 1;
     }
 
-    if (tabela && pow2 == num_entradas) {
+    if (tabela && pow2 == num_buckets) {
         tamanho_mb_atual = tamanho_mb;
         return;
     }
 
-    num_entradas = pow2;
+    num_buckets = pow2;
     tamanho_mb_atual = tamanho_mb;
-    tabela = std::make_unique<EntradaTTSlot[]>(num_entradas);
+    tabela = std::make_unique<BucketTT[]>(num_buckets);
     idade_global = 0;
 }
 
 void TabelaTransposicao::limpar() {
     if (!tabela) return;
-    for (size_t i = 0; i < num_entradas; ++i) {
-        tabela[i].key_xor_data.store(0, std::memory_order_relaxed);
-        tabela[i].data.store(0, std::memory_order_relaxed);
+    for (size_t i = 0; i < num_buckets; ++i) {
+        for (int j = 0; j < TT_BUCKET_SIZE; ++j) {
+            tabela[i].slots[j].key_xor_data.store(0, std::memory_order_relaxed);
+            tabela[i].slots[j].data.store(0, std::memory_order_relaxed);
+        }
     }
     idade_global = 0;
 }
@@ -84,63 +85,86 @@ void TabelaTransposicao::nova_busca() {
 
 void TabelaTransposicao::salvar(Bitboard chave, int profundidade, int pontuacao, FlagTT flag, Movimento melhor_lance, int ply) {
     (void)ply;
-    if (!tabela || num_entradas == 0) return;
+    if (!tabela || num_buckets == 0) return;
 
-    const size_t indice = static_cast<size_t>(chave) & (num_entradas - 1);
-    EntradaTTSlot& slot = tabela[indice];
+    const size_t indice = static_cast<size_t>(chave) & (num_buckets - 1);
+    BucketTT& bucket = tabela[indice];
 
-    const uint64_t old_data = slot.data.load(std::memory_order_relaxed);
-    const uint64_t old_key = slot.key_xor_data.load(std::memory_order_relaxed) ^ old_data;
+    int replace_idx = 0;
+    int min_score = 1000000;
 
-    bool deve_substituir = false;
-    Movimento lance_final = melhor_lance;
+    for (int i = 0; i < TT_BUCKET_SIZE; ++i) {
+        EntradaTTSlot& slot = bucket.slots[i];
+        const uint64_t old_data = slot.data.load(std::memory_order_relaxed);
 
-    if (old_data == 0 || old_key != chave) {
-        deve_substituir = true;
-    }
-    else {
+        if (old_data == 0) {
+            replace_idx = i;
+            break;
+        }
+
+        const uint64_t old_key = slot.key_xor_data.load(std::memory_order_relaxed) ^ old_data;
         const uint8_t old_idade = static_cast<uint8_t>((old_data >> 26) & 0xFFULL);
         const int old_prof = static_cast<int>((old_data >> 16) & 0xFFULL);
 
-        if (old_idade != idade_global || profundidade >= old_prof) {
-            deve_substituir = true;
-            if (melhor_lance == Movimento()) {
+        if (old_key == chave) {
+            Movimento lance_final = melhor_lance;
+            if (lance_final == Movimento()) {
                 EntradaTT tmp;
                 unpack_tt_data(old_data, chave, tmp);
                 lance_final = tmp.melhor_lance;
             }
+
+            if (flag == FlagTT::Exato || old_idade != idade_global || profundidade + 3 >= old_prof) {
+                const uint64_t new_data = pack_tt_data(pontuacao, profundidade, flag, idade_global, lance_final);
+                slot.key_xor_data.store(chave ^ new_data, std::memory_order_relaxed);
+                slot.data.store(new_data, std::memory_order_relaxed);
+            }
+            return;
+        }
+
+        const int age_diff = static_cast<int>(static_cast<uint8_t>(idade_global - old_idade));
+        const int slot_score = old_prof - 8 * age_diff;
+        if (slot_score < min_score) {
+            min_score = slot_score;
+            replace_idx = i;
         }
     }
 
-    if (deve_substituir) {
-        const uint64_t new_data = pack_tt_data(pontuacao, profundidade, flag, idade_global, lance_final);
-        slot.key_xor_data.store(chave ^ new_data, std::memory_order_relaxed);
-        slot.data.store(new_data, std::memory_order_relaxed);
-    }
+    EntradaTTSlot& dst = bucket.slots[replace_idx];
+    const uint64_t new_data = pack_tt_data(pontuacao, profundidade, flag, idade_global, melhor_lance);
+    dst.key_xor_data.store(chave ^ new_data, std::memory_order_relaxed);
+    dst.data.store(new_data, std::memory_order_relaxed);
 }
 
 bool TabelaTransposicao::ler(Bitboard chave, EntradaTT& out) const {
-    if (!tabela || num_entradas == 0) return false;
+    if (!tabela || num_buckets == 0) return false;
 
-    const size_t indice = static_cast<size_t>(chave) & (num_entradas - 1);
-    const EntradaTTSlot& slot = tabela[indice];
+    const size_t indice = static_cast<size_t>(chave) & (num_buckets - 1);
+    const BucketTT& bucket = tabela[indice];
 
-    const uint64_t d = slot.data.load(std::memory_order_relaxed);
-    const uint64_t kxd = slot.key_xor_data.load(std::memory_order_relaxed);
-
-    if (d != 0 && (kxd ^ d) == chave) {
-        unpack_tt_data(d, chave, out);
-        return true;
+    for (int i = 0; i < TT_BUCKET_SIZE; ++i) {
+        const EntradaTTSlot& slot = bucket.slots[i];
+        const uint64_t d = slot.data.load(std::memory_order_relaxed);
+        const uint64_t kxd = slot.key_xor_data.load(std::memory_order_relaxed);
+        if (d != 0 && (kxd ^ d) == chave) {
+            unpack_tt_data(d, chave, out);
+            return true;
+        }
     }
     return false;
 }
 
 int TabelaTransposicao::get_hashfull() const {
-    if (!tabela || num_entradas == 0) return 0;
+    if (!tabela || num_buckets == 0) return 0;
     int ocupados = 0;
-    const size_t limite = (num_entradas < 1000) ? num_entradas : 1000;
-    for (size_t i = 0; i < limite; ++i) {
-        if (tabela[i].data.load(std::memory_order_relaxed) != 0) ocupados++;
+    const size_t limite_buckets = (num_buckets < 250) ? num_buckets : 250;
+    for (size_t i = 0; i < limite_buckets; ++i) {
+        for (int j = 0; j < TT_BUCKET_SIZE; ++j) {
+            const uint64_t d = tabela[i].slots[j].data.load(std::memory_order_relaxed);
+            if (d != 0 && static_cast<uint8_t>((d >> 26) & 0xFFULL) == idade_global) {
+                ocupados++;
+            }
+        }
     }
     return ocupados;
 }

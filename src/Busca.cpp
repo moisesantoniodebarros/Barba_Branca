@@ -1211,6 +1211,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         w.to_stack[ply] = to_u8(m.para);
 
         w.st_stack[ply] = tab.fazer_movimento(m);
+        tt.prefetch(tab.get_chave_zobrist());
         moves_searched++;
 
         if (is_quiet && quiets_count < MAX_LANCES_POR_POSICAO) {
@@ -1420,6 +1421,7 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
         }
 
         w.st_stack[ply] = tab.fazer_movimento(m);
+        tt.prefetch(tab.get_chave_zobrist());
         moves_searched++;
 
         int score = -quiesce(w, tab, -beta, -alfa, ply + 1);
