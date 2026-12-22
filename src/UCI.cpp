@@ -159,12 +159,13 @@ void UCI::loop() {
 }
 
 void UCI::cmd_uci() {
-    std::cout << "id name Barba_Branca v8.3 (" << NNUE::GetNetworkName() << ")" << std::endl;
+    std::cout << "id name Barba_Branca v8.4 (" << NNUE::GetNetworkName() << ")" << std::endl;
     std::cout << "id author Moises Barros" << std::endl;
     std::cout << "option name Hash type spin default 64 min 1 max 4096" << std::endl;
     std::cout << "option name Threads type spin default 1 min 1 max 64" << std::endl;
     std::cout << "option name Clear Hash type button" << std::endl;
     std::cout << "option name Move Overhead type spin default 30 min 0 max 1000" << std::endl;
+    std::cout << "option name Opening Variety type spin default 0 min 0 max 30" << std::endl;
     std::cout << "option name EvalFile type string default <embedded>" << std::endl;
     std::cout << "uciok" << std::endl;
 }
@@ -221,6 +222,14 @@ void UCI::cmd_setoption(std::istringstream& ss) {
         try {
             move_overhead_ms = std::clamp(std::stoi(valor), 0, 1000);
             std::cout << "info string Move Overhead ajustado para " << move_overhead_ms << " ms" << std::endl;
+        }
+        catch (...) {}
+    }
+    else if (nome_lower == "opening variety") {
+        try {
+            int var = std::clamp(std::stoi(valor), 0, 30);
+            busca_engine.set_opening_variety(var);
+            std::cout << "info string Opening Variety ajustado para " << var << " cp" << std::endl;
         }
         catch (...) {}
     }

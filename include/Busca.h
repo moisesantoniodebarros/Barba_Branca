@@ -23,6 +23,9 @@ public:
     int get_threads() const { return static_cast<int>(workers.size()); }
     void redimensionar_tt(size_t tamanho_mb);
 
+    void set_opening_variety(int cp);
+    int get_opening_variety() const { return opening_variety_cp; }
+
     void procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int tempo_alvo_ms,
         std::atomic<bool>& parar, const std::vector<Bitboard>& historico, int tempo_hard_ms = 0);
 
@@ -61,6 +64,8 @@ private:
 
     const std::vector<Bitboard>* ptr_historico = nullptr;
     long long tempo_ultimo_reporte = 0;
+
+    int opening_variety_cp = 0;
 };
 
 #endif // BUSCA_H

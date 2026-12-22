@@ -14,6 +14,7 @@
 #include <sstream>
 #include <thread>
 #include <cassert>
+#include <random>
 
 // =========================================================
 // 1. CONSTANTES E TABELAS
@@ -44,6 +45,9 @@ struct SearchWorker {
     int id = 0;
     uint64_t nodes_local = 0;
     uint64_t nodes_flushed = 0;
+
+    uint64_t qsearch_chamadas_local = 0;
+    uint64_t qsearch_estouros_local = 0;
 
     Bitboard busca_stack[MAX_PROFUNDIDADE_BUSCA]{};
     int eval_stack[MAX_PROFUNDIDADE_BUSCA]{};
@@ -79,6 +83,8 @@ struct SearchWorker {
     void limpar_busca() {
         nodes_local = 0;
         nodes_flushed = 0;
+        qsearch_chamadas_local = 0;
+        qsearch_estouros_local = 0;
         for (int i = 0; i < MAX_PROFUNDIDADE_BUSCA; ++i) {
             killer_moves[i][0] = killer_moves[i][1] = Movimento();
             move_stack[i] = Movimento();
@@ -89,6 +95,7 @@ struct SearchWorker {
             pv_length[i] = 0;
         }
     }
+
     void envelhecer_historicos() {
         for (int c = 0; c < 2; ++c)
             for (int f = 0; f < 64; ++f)
@@ -577,10 +584,10 @@ private:
     Movimento killer1;
     Movimento killer2;
     Movimento counter_move;
-    const int (*history_ref)[64][64];
-    const int16_t(*ch1_ref)[64];
-    const int16_t(*ch2_ref)[64];
-    const int (*cap_hist_ref)[64][6];
+    const int (*history_ref)[64][64] = nullptr;
+    const int16_t(*ch1_ref)[64] = nullptr;
+    const int16_t(*ch2_ref)[64] = nullptr;
+    const int (*cap_hist_ref)[64][6] = nullptr;
 
     ListaMovimentosPilha lista_raw;
     int scores[MAX_LANCES_POR_POSICAO]{};
@@ -726,6 +733,10 @@ void Busca::redimensionar_tt(size_t tamanho_mb) {
     tt.redimensionar(tamanho_mb);
 }
 
+void Busca::set_opening_variety(int cp) {
+    opening_variety_cp = std::clamp(cp, 0, 30);
+}
+
 void Busca::limpar_memoria() {
     tt.limpar();
     for (auto& w : workers) {
@@ -782,6 +793,13 @@ void Busca::executar_worker_auxiliar(int worker_id, Tabuleiro tab_local, int pro
         total_nodes.fetch_add(w.nodes_local - w.nodes_flushed, std::memory_order_relaxed);
         w.nodes_flushed = w.nodes_local;
     }
+
+    if (w.qsearch_chamadas_local > 0) {
+        qsearch_chamadas.fetch_add(w.qsearch_chamadas_local, std::memory_order_relaxed);
+    }
+    if (w.qsearch_estouros_local > 0) {
+        qsearch_estouros.fetch_add(w.qsearch_estouros_local, std::memory_order_relaxed);
+    }
 }
 
 void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int tempo_alvo_ms,
@@ -801,13 +819,20 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
     tempo_ultimo_reporte = 0;
 
     tt.nova_busca();
-
     for (auto& w : workers) {
         w->envelhecer_historicos();
     }
 
     SearchWorker& w0 = *workers[0];
     w0.limpar_busca();
+
+    ListaMovimentosPilha lances_legais;
+    GeradorMovimentos::gerar_movimentos(tab, lances_legais);
+
+    // Opening Variety: ativa apenas nos primeiros 8 plies (4 lances de cada lado)
+    const bool usar_variedade = (opening_variety_cp > 0) &&
+        (static_cast<int>(historico.size()) <= 8) &&
+        (lances_legais.contador > 1);
 
     std::vector<std::thread> helper_threads;
     const int num_workers = static_cast<int>(workers.size());
@@ -818,60 +843,139 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
         }
     }
 
+    struct RootCand {
+        Movimento mov;
+        int score;
+    };
+    std::vector<RootCand> candidatos_var;
+    std::vector<RootCand> ordem_raiz;
+    if (usar_variedade) {
+        ordem_raiz.reserve(lances_legais.contador);
+        for (int i = 0; i < lances_legais.contador; ++i) {
+            ordem_raiz.push_back({ lances_legais.lances[i], 0 });
+        }
+    }
+
     Movimento best_move_root = Movimento();
     int ultimo_score_completo = 0;
 
     for (int depth = 1; depth <= profundidade_max; ++depth) {
         int score = 0;
+        Movimento novo_best = Movimento();
 
-        if (depth < 6) {
-            score = alphabeta(w0, tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
-        }
-        else {
-            int delta = 25;
-            int alpha = std::max(-INFINITO_LOCAL, ultimo_score_completo - delta);
-            int beta = std::min(INFINITO_LOCAL, ultimo_score_completo + delta);
+        if (usar_variedade) {
+            w0.busca_stack[0] = tab.get_chave_zobrist();
+            w0.eval_stack[0] = EVAL_NONE;
+            w0.double_extensions[0] = 0;
 
-            while (true) {
-                score = alphabeta(w0, tab, depth, alpha, beta, 0, false, true);
-                if (stop_flag->load(std::memory_order_relaxed)) break;
+            int best_d = -INFINITO_LOCAL;
+            Movimento best_m_d = Movimento();
+            std::vector<RootCand> cands_d;
+            cands_d.reserve(ordem_raiz.size());
 
-                if (score <= alpha) {
-                    beta = (alpha + beta) / 2;
-                    alpha = std::max(-INFINITO_LOCAL, alpha - delta);
-                    delta += delta;
-                }
-                else if (score >= beta) {
-                    beta = std::min(INFINITO_LOCAL, beta + delta);
-                    delta += delta;
+            for (size_t i = 0; i < ordem_raiz.size(); ++i) {
+                const Movimento& m = ordem_raiz[i].mov;
+
+                w0.move_stack[0] = m;
+                w0.piece_stack[0] = peca_id_em(tab, m.de);
+                w0.to_stack[0] = to_u8(m.para);
+                w0.st_stack[0] = tab.fazer_movimento(m);
+                tt.prefetch(tab.get_chave_zobrist());
+
+                int sc;
+                if (i == 0 || depth <= 2) {
+                    sc = -alphabeta(w0, tab, depth - 1, -INFINITO_LOCAL, INFINITO_LOCAL, 1, false, true);
                 }
                 else {
-                    break;
+                    int thresh = std::max(-INFINITO_LOCAL + 1, best_d - opening_variety_cp - 1);
+                    sc = -alphabeta(w0, tab, depth - 1, -(thresh + 1), -thresh, 1, true, true);
+                    if (sc > thresh && !stop_flag->load(std::memory_order_relaxed)) {
+                        sc = -alphabeta(w0, tab, depth - 1, -INFINITO_LOCAL, -thresh, 1, false, true);
+                    }
                 }
 
-                if (delta > 300) {
-                    score = alphabeta(w0, tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
-                    break;
+                tab.desfazer_movimento(m, w0.st_stack[0]);
+                if (stop_flag->load(std::memory_order_relaxed)) break;
+
+                ordem_raiz[i].score = sc;
+
+                if (sc > best_d) {
+                    best_d = sc;
+                    best_m_d = m;
+                }
+                if (sc >= best_d - opening_variety_cp) {
+                    cands_d.push_back({ m, sc });
                 }
             }
-        }
 
-        if (stop_flag->load(std::memory_order_relaxed) || verificar_parada()) {
-            break;
-        }
+            if (stop_flag->load(std::memory_order_relaxed) || verificar_parada()) {
+                break;
+            }
 
-        if (w0.pv_length[0] <= 0) {
-            w0.pv_length[0] = extrair_pv_da_tt(w0, tab, depth);
-        }
+            std::stable_sort(ordem_raiz.begin(), ordem_raiz.end(),
+                [](const RootCand& a, const RootCand& b) { return a.score > b.score; });
 
-        Movimento novo_best = Movimento();
-        if (w0.pv_length[0] > 0) {
-            novo_best = w0.pv_table[0][0];
+            candidatos_var.clear();
+            for (const auto& c : cands_d) {
+                if (c.score >= best_d - opening_variety_cp) {
+                    candidatos_var.push_back(c);
+                }
+            }
+
+            score = best_d;
+            novo_best = best_m_d;
+            w0.pv_table[0][0] = best_m_d;
+            w0.pv_length[0] = 1;
         }
         else {
-            EntradaTT e;
-            if (tt.ler(tab.get_chave_zobrist(), e) && e.melhor_lance.de != e.melhor_lance.para) {
-                novo_best = e.melhor_lance;
+            if (depth < 6) {
+                score = alphabeta(w0, tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+            }
+            else {
+                int delta = 25;
+                int alpha = std::max(-INFINITO_LOCAL, ultimo_score_completo - delta);
+                int beta = std::min(INFINITO_LOCAL, ultimo_score_completo + delta);
+
+                while (true) {
+                    score = alphabeta(w0, tab, depth, alpha, beta, 0, false, true);
+                    if (stop_flag->load(std::memory_order_relaxed)) break;
+
+                    if (score <= alpha) {
+                        beta = (alpha + beta) / 2;
+                        alpha = std::max(-INFINITO_LOCAL, alpha - delta);
+                        delta += delta;
+                    }
+                    else if (score >= beta) {
+                        beta = std::min(INFINITO_LOCAL, beta + delta);
+                        delta += delta;
+                    }
+                    else {
+                        break;
+                    }
+
+                    if (delta > 300) {
+                        score = alphabeta(w0, tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+                        break;
+                    }
+                }
+            }
+
+            if (stop_flag->load(std::memory_order_relaxed) || verificar_parada()) {
+                break;
+            }
+
+            if (w0.pv_length[0] <= 0) {
+                w0.pv_length[0] = extrair_pv_da_tt(w0, tab, depth);
+            }
+
+            if (w0.pv_length[0] > 0) {
+                novo_best = w0.pv_table[0][0];
+            }
+            else {
+                EntradaTT e;
+                if (tt.ler(tab.get_chave_zobrist(), e) && e.melhor_lance.de != e.melhor_lance.para) {
+                    novo_best = e.melhor_lance;
+                }
             }
         }
 
@@ -910,6 +1014,11 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
         }
 
         if (!busca_infinita && depth >= 4) {
+            // Lance unico legal: responde imediatamente sem desperdiçar relogio
+            if (lances_legais.contador == 1 && tempo_soft_ms < tempo_limite_ms) {
+                break;
+            }
+
             long long limite_suave;
             if (tempo_soft_ms >= tempo_limite_ms) {
                 limite_suave = tempo_soft_ms;
@@ -928,8 +1037,39 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
         if (t.joinable()) t.join();
     }
 
-    ListaMovimentosPilha lances_legais;
-    GeradorMovimentos::gerar_movimentos(tab, lances_legais);
+    if (w0.qsearch_chamadas_local > 0) {
+        qsearch_chamadas.fetch_add(w0.qsearch_chamadas_local, std::memory_order_relaxed);
+    }
+    if (w0.qsearch_estouros_local > 0) {
+        qsearch_estouros.fetch_add(w0.qsearch_estouros_local, std::memory_order_relaxed);
+    }
+
+    // Selecao ponderada do Opening Variety (se ativo e houver >= 2 candidatos equivalentes)
+    if (usar_variedade && candidatos_var.size() > 1 && std::abs(ultimo_score_completo) < MATE_IN_MAX_PLY) {
+        std::sort(candidatos_var.begin(), candidatos_var.end(),
+            [](const RootCand& a, const RootCand& b) { return a.score > b.score; });
+
+        const int top_sc = candidatos_var[0].score;
+        std::vector<RootCand> filtrados;
+        std::vector<double> pesos;
+        for (const auto& c : candidatos_var) {
+            int diff = top_sc - c.score;
+            if (diff <= opening_variety_cp) {
+                filtrados.push_back(c);
+                double p = static_cast<double>((opening_variety_cp + 1) - diff);
+                pesos.push_back(p * p);
+            }
+        }
+        if (filtrados.size() > 1) {
+            static thread_local std::mt19937_64 rng(std::random_device{}());
+            std::discrete_distribution<size_t> dist(pesos.begin(), pesos.end());
+            const RootCand& escolhido = filtrados[dist(rng)];
+            best_move_root = escolhido.mov;
+            std::cout << "info string Opening Variety: escolheu " << escolhido.mov.to_uci_string()
+                << " (" << escolhido.score << " cp) entre " << filtrados.size()
+                << " candidatos (melhor=" << top_sc << " cp)" << std::endl;
+        }
+    }
 
     bool lance_eh_legal = false;
     if (best_move_root.de != best_move_root.para) {
@@ -1146,7 +1286,6 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
             }
         }
     }
-    
 
     Cor lado = tab.get_lado_a_jogar();
     Movimento prev_move = (ply > 0) ? w.move_stack[ply - 1] : Movimento();
@@ -1161,6 +1300,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
 
     MovePicker picker(tab, tt_move, excluded_move, w.killer_moves[ply][0], w.killer_moves[ply][1], cm,
         w.history_moves, ch1, ch2, w.cap_history);
+
     Movimento m;
     int moves_searched = 0;
     int best_score = -INFINITO_LOCAL;
@@ -1411,9 +1551,9 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
 }
 
 int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply) {
-    qsearch_chamadas.fetch_add(1, std::memory_order_relaxed);
+    w.qsearch_chamadas_local++;
     if (ply >= MAX_PLY_SAFE) {
-        qsearch_estouros.fetch_add(1, std::memory_order_relaxed);
+        w.qsearch_estouros_local++;
         if (esta_em_xeque(tab)) return -VALOR_MATE + ply;
         return Avaliacao::avaliar(tab);
     }

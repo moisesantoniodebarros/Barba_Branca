@@ -1,6 +1,6 @@
 ﻿# Linha do Tempo & Linhagem das Redes NNUE — BarbaBranca
 
-## Resumo Comparativo (Gerações v3 → v7.2)
+## Resumo Comparativo (Gerações v3 → v8.3)
 
 | Versão | Arquitetura | Dataset Origem | Script de Treino | MAE Validação | Benchmark Motor / Elo |
 |---|---|---|---|---|---|
@@ -17,9 +17,38 @@
 | `v6_fac1.2` (Multi-Core + Standalone) | Mesma `v6_fac.nnue` (embutida) | `dataset_completo_v4.bin` | — | 98,05 cp | Kiwipete `Threads=4`: **depth 16** em 2,65s (**~2,0 MNPS**); **2498** Lichess Blitz (Ref.) |
 | `v7_1024_c_best` | 49152 (+768) → 1024x2 SCReLU → 4 buckets | `dataset_completo_v4.bin` (29,26M) | `treinar_colab_barba_branca_v7.py` | — | **+42,2 ± 44,5** vs `v6_fac1.2` (`~2540`) — Base limpa |
 | `v7_1024_e2_best` | 49152 (+768) → 1024x2 SCReLU → 4 buckets | `v4` → `dataset_unificado_v5_stm_bal.bin` (56,01M) | `treinar_colab_barba_branca_v7.py` | — | **+110,1 ± 29,2** vs `v6_fac1.2` (`~2608`) |
-| **`v7_1024_f6_best` (`v7.0`)** | 49152 (+768) → 1024x2 SCReLU → 4 buckets (fatorizada) | `v4` → `v5` → `dataset_Finais_6.5M.bin` (Bucket 0) | `treinar_colab_barba_branca_v7.py` + `treinar_bucket_especifico.py` | **`78,26 cp`** (`SEM_MATE`) / **`91,14 cp`** (`GLOBAL`) | **CAMPEÃ OFICIAL**: Bench **366**; **+105,0 ± 29,2** vs `v6_fac1.2` (`+18,8` vs `e2_best`, **`~2603–2627`**) |
-| **`Motor v7.1`** (Busca + Multi-Rede) | Qualquer rede v3..v7 (embutida: `f6_best`) | — | — | `78,26` / `91,14 cp` | **147 - 61 - 292** vs `v7.0` (**+60,4 ± 19,5 Elo**, LOS `100,0%`); Kiwipete depth 14 `503.152` nós (`903 ms`, `557 kNPS`, PV 24 plies) |
-| `Motor v7.2` (Passo 3: CorrHist + Stack + `inc=0`) | Mesma `v7_1024_f6_best` (multi-rede) | — | — | `78,26` / `91,14 cp` | `Correction History` 3 tabelas + `st_stack` no heap + modo defensivo `inc == 0` *(em validação)* |
+| `v7_1024_f6_best` (`v7.0`) | 49152 (+768) → 1024x2 SCReLU → 4 buckets (fatorizada) | `v4` → `v5` → `dataset_Finais_6.5M.bin` (Bucket 0) | `treinar_colab_barba_branca_v7.py` + `treinar_bucket_especifico.py` | **`78,26 cp`** (`SEM_MATE`) / **`91,14 cp`** (`GLOBAL`) | Campeã v7: Bench **366**; **+105,0 ± 29,2** vs `v6_fac1.2` (`+18,8` vs `e2_best`) |
+| `Motor v7.1` (Busca + Multi-Rede) | Qualquer rede v3..v7 (embutida: `f6_best`) | — | — | `78,26` / `91,14 cp` | **147 - 61 - 292** vs `v7.0` (**+60,4 ± 19,5 Elo**, LOS `100,0%`); Kiwipete depth 14 `503.152` nós (`903 ms`, `557 kNPS`); Lichess `2536` |
+| `Motor v7.2` (Stack + `inc=0` + AVX2 128) | Mesma `v7_1024_f6_best` (multi-rede) | — | — | `78,26` / `91,14 cp` | **91 - 83 - 326** vs `v7.1` (**+5,6 ± 18,0 Elo**, LOS `72,8%`, `~+66` vs `v7.0`); Kiwipete `494.073` nós (`972 ms`, `508 kNPS`); Lichess **`2587`** Blitz |
+| `Motor v8.0` (`v8_1536_rede1_best2.1`) | **12288 (`16KB-HM`) (+768) → 1536x2 SCReLU → 8 buckets** (`0x77332214`) | `dataset_unificado_v5_stm_bal.bin` (56,01M, remap GPU) | `treinar_colab_barba_branca_v8.py` | **`75,73 cp`** (`SEM_MATE`) / **`86,38 cp`** (`GLOBAL`) | **163 - 70 - 267** vs `v7.2` (**+65,4 ± 20,7 Elo**, LOS `100,0%`); Kiwipete `522.486` nós (`678 ms`, **`771 kNPS`**); Lichess **`2624`** Blitz (+37 em 30j) |
+| `Motor v8.1` (TT 4-Buckets + `prefetch`) | Mesma `v8_1536_rede1_best2` (multi-rede v3..v8) | — | — | `75,73` / `86,38 cp` | **99 - 85 - 316** vs `v8.0` (**+9,7 ± 18,5 Elo**, LOS `84,9%`, `~+75,1` vs `v7.2`) |
+| `Motor v8.2` (Quiet SEE + Double Ext + LMR + Aging) | Mesma `v8_1536_rede1_best2` (multi-rede v3..v8) | — | — | `75,73` / `86,38 cp` | **106 - 61 - 333** vs `v8.1` (**+31,4 ± 17,5 Elo**, LOS `100,0%`, `~+106,5` vs `v7.2`); Kiwipete **`371.172` nós (`551 ms`, `-36,3%` nós)**; Lichess `1,7 MNPS` / `Depth 35` |
+| **`Motor v8.3`** (Empates Técnicos + TT Eval + NMP Verif + Hist) | **Mesma `v8_1536_rede1_best2` (multi-rede v3..v8)** | — | — | **`75,73` / `86,38 cp`** | **CAMPEÃ ATUAL**: **98 - 62 - 340** vs `v8.2` (**+25,1 ± 17,2 Elo**, LOS `99,8%`, **`~+131,6 Elo` sobre `v7.2`**; `0` timeouts e `0` mates sofridos) |
+
+---
+
+## Evolução Consolidada da Série `v8` (Base: `v7.2 = 2587` Lichess Blitz)
+
+*(Todas as versões `v8` abaixo usam a rede campeã **`v8_1536_rede1_best2`** — `16 King Buckets (HM) × 768 = 12.288 (+768) → 1536×2 SCReLU → 8 Output Buckets`, `Magic = 0x77332214`, `37.800.996` bytes, `QA=255`, `QB=256`, `Scale=100`; matches no `cutechess-cli` em `5+0.1`.)*
+
+| Versão | Adversário (500j) | Placar (`V - D - E`) | Brancas / Pretas | Δ Elo no Match | LOS | Acumulado vs `v7.2` |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`v8.0` *(pré-pilha)*** | vs `v7.2` | `144 - 91 - 265` (`55,3%`) | `60,2%` / `50,4%` | `+37,0 ± 20,9` | `100,0%` | `+37,0` |
+| **`v8.0` *(best2.1 + Pilha)*** | vs `v7.2` | `163 - 70 - 267` (`59,3%`) | `63,6%` / `55,0%` | **`+65,4 ± 20,7`** | **`100,0%`** | **`+65,4`** |
+| **`v8.1`** *(TT 4-slots)* | vs `v8.0` (`-repeat`) | `99 - 85 - 316` (`51,4%`) | `57,0%` / `45,8%` | **`+9,7 ± 18,5`** | **`84,9%`** | **`+75,1`** |
+| **`v8.2`** *(Busca)* | vs `v8.1` (`-repeat`) | `106 - 61 - 333` (`54,5%`) | `59,6%` / `49,4%` | **`+31,4 ± 17,5`** | **`100,0%`** | **`+106,5`** |
+| **`v8.3`** *(Finais+Busca)* | vs `v8.2` (`-repeat`) | **`98 - 62 - 340` (`53,6%`)** | **`59,6%` / `47,6%`** | **`+25,1 ± 17,2`** | **`99,8%`** | **`+131,6`** |
+
+### Experimentos `v8` Testados e Descartados (Registro Técnico)
+
+| Experimento | Match / Teste | Resultado | Motivo da Remoção / Descarte |
+| :--- | :---: | :---: | :--- |
+| `v8_1536_rede1_best1` *(Época 1)* | vs `v7.2` (500j) | `72 - 220 - 208` (`-106,0 Elo`) | Rede crua da 1ª época (LR no pico, viés `-27 cp`) |
+| `v8_1536_finais` *(Bucket 0,1,2 no `6,5M`)* | Validação `validador_novo` | `FINAIS 89,29 → 89,31 cp` | `6,5M` já estava contido no `v5_stm_bal` (saturado) |
+| `v8_1536_rede1_ft40m` *(Lichess HF v1, sem mates)* | vs `best2.1` (199j) | `32 - 57 - 110` (`-43,9 Elo`) | Filtro `mate == null` zerou Bucket 0 (`28` derrotas por mate vs `1`; `KQ vs K = -47 cp`) |
+| `v8_1536_ft40m_b0_best` *(v1 + patch Bucket 0)* | vs `best2.1` (292j) | `61 - 80 - 151` (`-22,6 Elo`) | Recuperou `+21,3 Elo` e mates (`28 → 8`), mas filtro assimétrico de capturas criou viés `-55 cp` (Pretas `41,1%`) e escala `1,48×` |
+| `v8_1536_rede1_ft40m_v3` *(Lichess v3 s/ filtro capturas)* | vs `best2.1` (130j) | `17 - 73 - 40` (`-160,1 Elo`) | Posições de nuvem do Lichess em meio a trocas/xeques degradaram a avaliação material (`73 - 17` em adjudicações) |
+| *Lazy Accumulator* (sem `static_eval` na TT) | Kiwipete `depth 14` | `522.486` nós (`728 ms` vs `738 ms`) | Ganho de NPS ~`1%` não compensou a complexidade; revertido para manter update fundido direto |
 
 ---
 
@@ -29,7 +58,7 @@
 
 | Pos. | Rede | Ref. do Match | Placar (`V - D - E`) | Δ Elo vs `v6_fac1.2` | LOS | Status | Rating aprox. |
 | :---: | :--- | :---: | :---: | :---: | :---: | :--- | :---: |
-| **1º** | **`v7_1024_f6_best`** | **vs `1.2` (300j)**<br>*vs `e2_best` (500j)* | **`126 - 38 - 136`**<br>*`109 - 82 - 309`* | **`+105,0 ± 29,2`**<br>*(+18,8 vs `e2`)* | **`100,0%`**<br>*(`97,5%`)* | **CAMPEÃ OFICIAL** | **`~2603–2627`** |
+| **1º** | **`v7_1024_f6_best`** | **vs `1.2` (300j)**<br>*vs `e2_best` (500j)* | **`126 - 38 - 136`**<br>*`109 - 82 - 309`* | **`+105,0 ± 29,2`**<br>*(+18,8 vs `e2`)* | **`100,0%`**<br>*(`97,5%`)* | **CAMPEÃ v7** | **`~2603–2627`** |
 | **2º** | **`v7_1024_f4_best`** | vs `e2_best` (500j) | `112 - 103 - 285` | *(+6,3 vs `e2`)* | `73,0%` | Empate téc. vs `e2` *(transitória)* | `~2614` |
 | **3º** | **`v7_1024_e2_best`** | vs `1.2` (300j) | `128 - 36 - 136` | **`+110,1 ± 29,2`** | `100,0%` | Confirmada (300j) | `~2608` |
 | **4º** | **`v7_1024_f_best`** | vs `1.2` (300j) | `136 - 46 - 118` | **`+107,5 ± 31,1`** | `100,0%` | Confirmada (300j) | `~2606` |
@@ -107,20 +136,91 @@
   - Identificação automática da rede em `uci` e geração automática de `Barba_Branca_<versao>.exe` no pós-build (`scripts/pos_build_renomear.ps1`).
 - **Benchmarks & Match `v7.1`:**
   - Kiwipete `go depth 14`: Passo 1 `234.118` nós (`597 ms`); Passo 2 **`503.152` nós** em **`903 ms`** (`557 kNPS`, PV de **24 plies**).
-  - Match `v7.1` vs `v7.0` (`500` partidas `5+0.1`):
-    - Passo 1 (com metade do tempo/lance): `122 - 103 - 275` (`+13,2 ± 20,4 Elo`, LOS `89,7%`).
-    - Passo 2 (oficial): **`147 - 61 - 292` (`58,6%`)** → **`+60,4 ± 19,5 Elo`** (`LOS 100,0%`; Brancas `99 - 21 - 130` [`65,6%`], Pretas `48 - 40 - 162` [`51,6%`]).
+  - Match `v7.1` vs `v7.0` (`500` partidas `5+0.1`): **`147 - 61 - 292` (`58,6%`)** → **`+60,4 ± 19,5 Elo`** (`LOS 100,0%`; Brancas `65,6%`, Pretas `51,6%`).
+  - Lichess (`@BarbaBrancaBot`): subiu para **`2536`** Blitz.
 
 ---
 
-### Motor `v7.2` — Correction History + Blindagem de Stack & `inc=0` (Passo 3 — 13/12/2026)
+### Motor `v7.2` — Blindagem de Stack & `inc=0` (13/12/2026)
 - **Mesma rede principal:** `v7_1024_f6_best` embutida (compatível com todas as redes v3..v7).
-- **Novidades C++ (Nnue.cpp, Busca.cpp, UCI.cpp): Sistema Multi-Rede (0x77332211/212/213) com loop AVX2 em blocos de 128 sem branch (+10% NPS: 508 kNPS no Kiwipete depth 14), st_stack no heap e ajuste defensivo de tempo para inc == 0 (Correction History removido após teste mostrar -14,6 Elo).
-Match v7.2 vs v7.1 (500 partidas 5+0.1): 91 - 83 - 326 (50,8%) → +5,6 ± 18,0 Elo (LOS 72,8%, 0 derrotas por tempo; ~+66 Elo sobre a v7.0).
+- **Novidades C++ (`Nnue.cpp`, `Busca.cpp`, `UCI.cpp`):**
+  - `st_stack` movido para o heap do `SearchWorker` (~12+ KB/ply economizados na stack).
+  - Modo defensivo exclusivo para `inc == 0` (`movestogo 42..70`, resposta de `15 ms` abaixo de `2s`).
+  - `Correction History` testado e **removido** após causar `-14,6 ± 17,8 Elo` (`LOS 5,4%`).
+- **Benchmarks, Match & Lichess `v7.2`:**
+  - Kiwipete `go depth 14`: **`494.073` nós (`972 ms`, `508 kNPS`, PV 24 plies)**.
+  - Match `v7.2` vs `v7.1` (`500` partidas `5+0.1`): **`91 - 83 - 326` (`50,8%`)** → **`+5,6 ± 18,0 Elo`** (`LOS 72,8%`, `0` timeouts; **`~+66 Elo` sobre `v7.0`**).
+  - Lichess (`@BarbaBrancaBot`, `Threads=2`, `Hash=256`): subiu de `2536` para **`2587`** Blitz.
 
 ---
 
-### Modelo para Copiar nas Próximas Redes (`v8`, `v9`...)
+### `v8_1536_rede1_best2` + Motor `v8.0` — Arquitetura Geração 5 (HM + 1536×2 + 8OB) & Pilha Circular (21/12/2026) — Branch `dev-v8`
+- **Arquivo:** `Melhores_Redes/1536_Neuronios/barba_branca_v8_1536_rede1_best2.nnue` (`Magic = 0x77332214`, **`37.800.996` bytes** — 2,6× menor que a `v7_1024`!)
+- **Arquitetura:** `FastNetFactorizedV8` — **16 King Buckets com Espelhamento Horizontal (`HM`)** (`12.288` features + `GLOBAL=768` fatorizado) → **`1536×2` SCReLU AVX2** → **8 Output Buckets fatorizados** (`out_base + out_delta[8]`, `output_bias[8]` em `int32_t`). `QA=255`, `QB=256`, `Scale=100`.
+  - Mapa simétrico `kKingBucketMap16[64]`: fileiras 1–2 com 1 bucket/casa (`0..7`), fileiras 3–4 em blocos 2×1 (`8..11`), fileiras 5–8 em blocos 2×2 (`12..15`).
+  - Buckets de saída (`NNUE::GetOutputBucket`): `clamp((piece_count - 2) >> 2, 0, 7)` (`2–5`→0, `6–9`→1, ..., `30–32`→7).
+- **Dataset & Treino:**
+  - `dataset_unificado_v5_stm_bal.bin` (`56.015.174` pos) com remapeamento instantâneo `49152 → 12288` na GPU via LUT (`192 KB` na VRAM, autotestada em todas as 49.152 combinações).
+  - Script: `treinar_colab_barba_branca_v8.py` — `batch 16384`, `lr 2.0e-3 → 1e-5` (Cosine, `warmup 200`), `bucket_decay=3e-4`, `delta_decay=1e-3`, `0.75 * WDL + 0.25 * SmoothL1`, `ft_bias_init=0.05`.
+- **Validação (`v8_1536_rede1_best2`):**
+  - **`SEM_MATE = 75,73 cp`** (`-2,53 cp` vs `f6_best`) | **`GLOBAL = 86,38 cp`** (`-4,76 cp` vs `f6_best`) | Bench `474` | `max|w1|=911`, `max|w2|=2010`.
+  - Validação C++ 100% bit a bit: `TESTE 1 (Vertical) = 0 cp`, **`TESTE 1B (Horizontal HM a↔h) = 0 cp`**, `TESTE 2A (AVX2 vs Escalar) = 0 cp`, `TESTE 3 (Debug) = 0 erros`.
+- **Novidades C++ da `v8.0` (`nnue_format.h`, `Nnue.h/.cpp`, `Tabuleiro.h/.cpp`, `Busca.cpp`, `Barba_Branca.cpp`, `UCI.cpp`):**
+  - Autodetecção multi-rede expandida para **5 gerações** (`0x77332211`..`0x77332214`) sem aumentar 1 byte de RAM estática em `feature_weights`.
+  - **Refresh seletivo de rei por perspectiva** (`NNUE::NeedsRefresh`): só recarrega o acumulador do rei se mudar de King Bucket ou cruzar `d ↔ e`; a perspectiva rival faz apenas update incremental.
+  - **Pilha circular de 128 `AccumulatorPair` no heap** (`EstadoTabuleiro` encolheu de `6.160 B` → `16 B`; `desfazer_movimento` em `O(1)` com zero cópia) + **`NNUE::UpdateAccumulatorCopy()`** com loops AVX2 fundidos (`dst = src - rem + add` em blocos de 64 `int16`).
+  - **Remoção de contenção atômica em `quiesce()`:** `qsearch_chamadas`/`qsearch_estouros` movidos para contadores locais no `SearchWorker` com flush único ao fim da busca (`Threads=2` saltou para **`1,11 MNPS` / `depth 17` em `842 ms`**).
+- **Benchmarks, Matches & Lichess `v8.0`:**
+  - Kiwipete `go depth 14`: `522.486` nós em `1056 ms` (`495 kNPS`, pré-pilha) → **`522.486` nós exatos em `678 ms` (`771 kNPS`, `+55,8%` NPS!)**.
+  - Match `v8_1536_rede1_best2` (pré-pilha) vs `v7.2` (500j `5+0.1`): `144 - 91 - 265 [55,3%]` → **`+37,0 ± 20,9 Elo`** (`LOS 100,0%`).
+  - Match **`v8.0` (`best2.1` + Pilha)** vs `v7.2` (500j `5+0.1`): **`163 - 70 - 267 [59,3%]`** → **`+65,4 ± 20,7 Elo`** (`LOS 100,0%`; Brancas `63,6%`, Pretas `55,0%`).
+  - Lichess (`@BarbaBrancaBot`, `Threads=2`, `Hash=256`): subiu **`+37 Elo` em 30 jogos** (`2587` → **`2624`** Blitz).
+
+---
+
+### Motor `v8.1` — TT com Buckets de 4 Entradas (64 B) + `prefetch` (21/12/2026)
+- **Rede principal:** `v8_1536_rede1_best2` embutida.
+- **Novidades C++ (`TabelaTransposicao.h/.cpp`, `Busca.cpp`, `UCI.cpp`):**
+  - `BucketTT` de 4 slots (`4 × 16 B = 64 bytes`, alinhado a 1 cache line) com Lockless XOR para Lazy SMP e substituição por `old_prof - 8 * age_diff`.
+  - `tt.prefetch(tab.get_chave_zobrist())` após `fazer_movimento()` em `alphabeta()` e `quiesce()`.
+- **Benchmarks & Match `v8.1`:**
+  - Kiwipete `go depth 14`: Depth 12 `-25,3%` nós (`260.344`), Depth 13 `-15,9%` nós (`402.097`), Depth 14 `583.081` nós (`859 ms`, `679 kNPS`, `hashfull 37`).
+  - Match `v8.1` vs `v8.0` (500j `5+0.1`, `-repeat`): **`99 - 85 - 316 [51,4%]`** → **`+9,7 ± 18,5 Elo`** (`LOS 84,9%`, `0` timeouts; **`~+75,1 Elo` sobre `v7.2`**).
+
+---
+
+### Motor `v8.2` — Quiet SEE Pruning, Double Extensions, LMR `tt_capture` & History Aging (21/12/2026)
+- **Rede principal:** `v8_1536_rede1_best2` embutida.
+- **Novidades C++ (`Busca.cpp`, `UCI.cpp`):**
+  - `History Aging` (`/ 2`) em `history_moves`, `cont_history` e `cap_history` a cada nova busca.
+  - `Quiet SEE Pruning` (`depth <= 5`, `SEE < -65 * depth`) com `lance_da_xeque()` preguiçoso.
+  - `LMR` com `tt_capture` (`reducao++`) + *Deeper Re-search* após fail-high forte.
+  - `Double Extensions` nas Extensões Singulares (`se_score < singular_beta - 25`, cap `< 6`).
+- **Benchmarks, Match & Lichess `v8.2`:**
+  - Kiwipete `go depth 14`: **`371.172` nós em `551 ms`** (`-36,3%` nós vs `v8.1`, `674 kNPS`).
+  - `Threads=2` (`go movetime 1000`): **`1,40 MNPS`** (`depth 15` em `228 ms`, `depth 17` em `789 ms`). Em partida real no Lichess (`bggwl3fj`) atingiu **`1,7 MNPS` e `Depth 35`** em final de bispo.
+  - Match `v8.2` vs `v8.1` (500j `5+0.1`, `-repeat`): **`106 - 61 - 333 [54,5%]`** → **`+31,4 ± 17,5 Elo`** (`LOS 100,0%`, `0` timeouts, `0` mates sofridos; **`~+106,5 Elo` sobre `v7.2`**).
+  - Nota Lichess (`config.yml`): ativar `offer_draw_enabled: true` (`score: 10`) reduziu temporariamente o rating (`2624 → 2597` por empates fáceis contra bots mais fracos devido ao viés de `-26 cp` da `best2`); mantido `offer_draw_enabled: false`.
+
+---
+
+### Motor `v8.3` — Empates Técnicos, *50-Move Scaling*, TT Eval Refine, NMP Verif & Histórico Moderno (22/12/2026) — **CAMPEÃ ATUAL**
+- **Rede principal:** `v8_1536_rede1_best2` embutida.
+- **Novidades C++ (`Avaliacao.cpp`, `Busca.cpp`, `UCI.cpp`):**
+  - `ajustar_eval_nnue_finais()` em `Avaliacao.cpp` (mantendo `tab.avaliar_nnue()` puro para `--test`):
+    - Escala suave da Regra dos 50 Lances: `eval * (200 - rule50) / 200`.
+    - Empates técnicos sem peões do lado com vantagem: `KB/KN/KNN` → `eval / 16`; `KR vs menor/torre` → `eval / 4`.
+    - Finais puros de Bispos de Cores Opostas (diferença `<= 2` peões): escala `5 / 8`.
+  - Refinamento de `eval` pelos bounds da TT (`Exato`, `LimiteInferior`, `LimiteSuperior`) usado em `Razoring`, `RFP`, `NMP` e `ProbCut`.
+  - Busca de verificação de `NMP` em `depth >= 12` contra *zugzwang* em finais profundos.
+  - Bônus de histórico moderno `min(300 * depth - 250, 2000)` + malus simétrico `-bonus`.
+- **Benchmarks & Match `v8.3`:**
+  - Kiwipete `go depth 14`: **`453.641` nós em `661 ms`** (`686 kNPS`). `KR vs KR (rule50=60)` avaliado em `0 cp` exatos.
+  - Match `v8.3` vs `v8.2` (500j `5+0.1`, `-repeat`): **`98 - 62 - 340 [53,6%]`** → **`+25,1 ± 17,2 Elo`** (`LOS 99,8%`, Brancas `70 - 22 - 158 [59,6%]`, `0` timeouts, `0` mates sofridos; **`~+131,6 Elo` acumulados sobre a `v7.2`**!).
+
+---
+
+### Modelo para Copiar nas Próximas Redes (`v8.4+`, `v9`...)
 - **Arquivo:** `Melhores_Redes/...`
 - **Arquitetura:** ...
 - **Datasets de origem:** ...
