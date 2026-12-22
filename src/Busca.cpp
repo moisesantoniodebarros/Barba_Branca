@@ -1029,10 +1029,12 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
     }
 
     int stat_eval = 0;
+    int eval = 0;
     bool improving = false;
 
     if (!em_xeque) {
         stat_eval = Avaliacao::avaliar(tab);
+        eval = stat_eval;
         if (!in_singular) w.eval_stack[ply] = stat_eval;
         if (ply >= 2 && w.eval_stack[ply - 2] != EVAL_NONE) {
             improving = (stat_eval > w.eval_stack[ply - 2]);
@@ -1040,12 +1042,24 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         else if (ply >= 4 && w.eval_stack[ply - 4] != EVAL_NONE) {
             improving = (stat_eval > w.eval_stack[ply - 4]);
         }
+
+        // Refina eval com o bound da TT (mantendo stat_eval puro para improving/futility)
+        if (tt_hit) {
+            int tt_sc = score_from_tt(tte_local.pontuacao, ply);
+            if (std::abs(tt_sc) < MATE_IN_MAX_PLY) {
+                if (tte_local.flag == FlagTT::Exato ||
+                    (tte_local.flag == FlagTT::LimiteInferior && tt_sc > eval) ||
+                    (tte_local.flag == FlagTT::LimiteSuperior && tt_sc < eval)) {
+                    eval = tt_sc;
+                }
+            }
+        }
     }
 
     if (!is_pv && !em_xeque && !in_singular && ply > 0) {
         // 1. RAZORING
         if (profundidade <= 2 && alfa < MATE_IN_MAX_PLY && alfa > -MATE_IN_MAX_PLY &&
-            stat_eval + 220 * profundidade <= alfa) {
+            eval + 220 * profundidade <= alfa) {
             int r_score = quiesce(w, tab, alfa, beta, ply);
             if (stop_flag->load(std::memory_order_relaxed)) return 0;
             if (r_score <= alfa) return r_score;
@@ -1054,13 +1068,13 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         // 2. REVERSE FUTILITY PRUNING
         int rfp_margin = std::max(70, 85 * profundidade - (improving ? 0 : 20 * profundidade));
         if (profundidade <= 6 && beta < MATE_IN_MAX_PLY && beta > -MATE_IN_MAX_PLY &&
-            stat_eval - rfp_margin >= beta) {
+            eval - rfp_margin >= beta) {
             return beta;
         }
 
-        // 3. NULL MOVE PRUNING
-        if (allow_null && profundidade >= 3 && stat_eval >= beta && tab.tem_pecas_nao_peao(tab.get_lado_a_jogar())) {
-            int R = 3 + profundidade / 4 + std::min((stat_eval - beta) / 200, 3);
+        // 3. NULL MOVE PRUNING (+ Verificacao em profundidade >= 12 contra zugzwang)
+        if (allow_null && profundidade >= 3 && eval >= beta && tab.tem_pecas_nao_peao(tab.get_lado_a_jogar())) {
+            int R = 3 + profundidade / 4 + std::min((eval - beta) / 200, 3);
             w.move_stack[ply] = Movimento();
             w.piece_stack[ply] = -1;
             w.to_stack[ply] = -1;
@@ -1071,7 +1085,12 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
             if (stop_flag->load(std::memory_order_relaxed)) return 0;
 
             if (score >= beta) {
-                return (score >= MATE_IN_MAX_PLY) ? beta : score;
+                if (score >= MATE_IN_MAX_PLY) score = beta;
+                if (profundidade < 12) return score;
+
+                int v_score = alphabeta(w, tab, profundidade - 1 - R, beta - 1, beta, ply, false, false);
+                if (stop_flag->load(std::memory_order_relaxed)) return 0;
+                if (v_score >= beta) return score;
             }
         }
 
@@ -1103,13 +1122,14 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                     }
 
                     const Movimento& pm = pc_caps.lances[i];
-                    if (SEE_Local::calcular(tab, pm) < pc_beta - stat_eval) continue;
+                    if (SEE_Local::calcular(tab, pm) < pc_beta - eval) continue;
 
                     w.move_stack[ply] = pm;
                     w.piece_stack[ply] = peca_id_em(tab, pm.de);
                     w.to_stack[ply] = to_u8(pm.para);
 
                     w.st_stack[ply] = tab.fazer_movimento(pm);
+                    tt.prefetch(tab.get_chave_zobrist());
                     int pc_score = -quiesce(w, tab, -pc_beta, -pc_beta + 1, ply + 1);
                     if (pc_score >= pc_beta && !stop_flag->load(std::memory_order_relaxed)) {
                         pc_score = -alphabeta(w, tab, profundidade - 4, -pc_beta, -pc_beta + 1, ply + 1, !cut_node, true);
@@ -1126,6 +1146,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
             }
         }
     }
+    
 
     Cor lado = tab.get_lado_a_jogar();
     Movimento prev_move = (ply > 0) ? w.move_stack[ply - 1] : Movimento();
@@ -1325,7 +1346,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
 
                 if (score >= beta) {
                     tt_flag = FlagTT::LimiteInferior;
-                    int bonus = std::min(profundidade * profundidade, 400);
+                    int bonus = std::min(300 * profundidade - 250, 2000);
 
                     if (is_quiet) {
                         if (w.killer_moves[ply][0] != m) {
@@ -1345,7 +1366,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                             atualizar_hist_i16(w.cont_history[w.piece_stack[ply - 2]][w.to_stack[ply - 2]][p_mov][to_u8(m.para)], bonus);
                         }
 
-                        int malus = -(bonus / 2);
+                        int malus = -bonus;
                         for (int i = 0; i < quiets_count - 1; ++i) {
                             const Movimento& qm = quiets_searched[i];
                             int qp = quiets_pieces[i];
@@ -1360,7 +1381,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                     }
                     else if (is_capture) {
                         atualizar_hist_i32(w.cap_history[p_mov][to_u8(m.para)][to_u8(m.peca_capturada)], bonus);
-                        int cap_malus = -(bonus / 2);
+                        int cap_malus = -bonus;
                         for (int i = 0; i < captures_count - 1; ++i) {
                             const Movimento& cmov = captures_searched[i];
                             int cp = captures_pieces[i];

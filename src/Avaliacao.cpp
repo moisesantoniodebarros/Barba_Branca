@@ -278,6 +278,75 @@ int Avaliacao::calcular_fase(const Tabuleiro& tab) {
 // FUNÇÃO AVALIAR PRINCIPAL
 // =========================================================
 
+static int ajustar_eval_nnue_finais(const Tabuleiro& tab, int eval) {
+    if (eval == 0) return 0;
+
+    // 1. Escala suave pela Regra dos 50 Lances (fortalezas / finais sem progresso)
+    const int rule50 = static_cast<int>(tab.get_contador_regra50());
+    if (rule50 > 0) {
+        eval = (eval * (200 - rule50)) / 200;
+    }
+
+    // 2. Empates tecnicos quando o lado com vantagem nao tem peoes
+    const Cor us = tab.get_lado_a_jogar();
+    const Cor them = (us == Cor::Branco) ? Cor::Preto : Cor::Branco;
+    const Cor forte = (eval > 0) ? us : them;
+    const Cor fraco = (eval > 0) ? them : us;
+
+    const Bitboard peoes_forte = tab.get_pecas(forte, TipoPeca::Peao);
+    if (!peoes_forte) {
+        const int damas_forte = static_cast<int>(_mm_popcnt_u64(tab.get_pecas(forte, TipoPeca::Dama)));
+        const int torres_forte = static_cast<int>(_mm_popcnt_u64(tab.get_pecas(forte, TipoPeca::Torre)));
+        const int bispos_forte = static_cast<int>(_mm_popcnt_u64(tab.get_pecas(forte, TipoPeca::Bispo)));
+        const int cavalos_forte = static_cast<int>(_mm_popcnt_u64(tab.get_pecas(forte, TipoPeca::Cavalo)));
+        const int menores_forte = bispos_forte + cavalos_forte;
+
+        // Sem peoes, damas ou torres: 1 peca menor (KB/KN) ou 2 cavalos (KNN) nao forcam mate
+        if (damas_forte == 0 && torres_forte == 0) {
+            if (menores_forte <= 1 || (bispos_forte == 0 && cavalos_forte == 2)) {
+                return eval / 16;
+            }
+        }
+
+        // Apenas 1 Torre (sem peoes) contra peca menor ou torre (KR vs KB / KN / KR)
+        if (damas_forte == 0 && torres_forte == 1 && menores_forte == 0) {
+            const int def_pecas = static_cast<int>(_mm_popcnt_u64(
+                tab.get_pecas(fraco, TipoPeca::Cavalo) |
+                tab.get_pecas(fraco, TipoPeca::Bispo) |
+                tab.get_pecas(fraco, TipoPeca::Torre) |
+                tab.get_pecas(fraco, TipoPeca::Dama)
+            ));
+            if (def_pecas >= 1) {
+                return eval / 4;
+            }
+        }
+    }
+
+    // 3. Finais puros de Bispos de Cores Opostas (1 bispo cada + peoes, diferenca <= 2 peoes)
+    const Bitboard outras =
+        tab.get_pecas(Cor::Branco, TipoPeca::Cavalo) | tab.get_pecas(Cor::Preto, TipoPeca::Cavalo) |
+        tab.get_pecas(Cor::Branco, TipoPeca::Torre) | tab.get_pecas(Cor::Preto, TipoPeca::Torre) |
+        tab.get_pecas(Cor::Branco, TipoPeca::Dama) | tab.get_pecas(Cor::Preto, TipoPeca::Dama);
+
+    if (!outras) {
+        const Bitboard bb_b = tab.get_pecas(Cor::Branco, TipoPeca::Bispo);
+        const Bitboard bb_p = tab.get_pecas(Cor::Preto, TipoPeca::Bispo);
+        if (_mm_popcnt_u64(bb_b) == 1 && _mm_popcnt_u64(bb_p) == 1) {
+            constexpr Bitboard CASAS_CLARAS = 0x55AA55AA55AA55AAULL;
+            const bool b_clara = (bb_b & CASAS_CLARAS) != 0;
+            const bool p_clara = (bb_p & CASAS_CLARAS) != 0;
+            if (b_clara != p_clara) {
+                const int p_forte = static_cast<int>(_mm_popcnt_u64(peoes_forte));
+                const int p_fraco = static_cast<int>(_mm_popcnt_u64(tab.get_pecas(fraco, TipoPeca::Peao)));
+                if (p_forte - p_fraco <= 2) {
+                    eval = (eval * 5) / 8;
+                }
+            }
+        }
+    }
+
+    return eval;
+}
 
 int Avaliacao::avaliar(const Tabuleiro& tab) {    
     /*
@@ -298,7 +367,7 @@ int Avaliacao::avaliar(const Tabuleiro& tab) {
         // A mágica agora acontece aqui. O Tabuleiro já tem os acumuladores atualizados.
         // A função avaliar_nnue() (que adicionamos no Tabuleiro.h) chama NNUE::Evaluate
         // usando os acumuladores internos.
-        return tab.avaliar_nnue();
+        return ajustar_eval_nnue_finais(tab, tab.avaliar_nnue());
     }
 
 	int VP = 0;
