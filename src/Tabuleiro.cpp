@@ -15,7 +15,9 @@
 
 #include <iomanip>  // Para std::setw
 
-#include <intrin.h> // Para __popcnt64 no Visual Studio
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 
 #include <algorithm>
 

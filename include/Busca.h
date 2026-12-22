@@ -33,6 +33,9 @@ public:
 
     Movimento obter_lance_tuning(Tabuleiro& tab, int depth);
 
+    Movimento buscar_datagen(Tabuleiro& tab, uint64_t max_nodes,
+        const std::vector<Bitboard>& historico, int& out_score, int max_depth = 12);
+
     std::atomic<uint64_t> qsearch_estouros{ 0 };
     std::atomic<uint64_t> qsearch_chamadas{ 0 };
 
@@ -66,6 +69,8 @@ private:
     long long tempo_ultimo_reporte = 0;
 
     int opening_variety_cp = 0;
+
+    uint64_t node_limit = 0;
 };
 
 #endif // BUSCA_H

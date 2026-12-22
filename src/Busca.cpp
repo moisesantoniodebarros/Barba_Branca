@@ -1105,6 +1105,11 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
     bool cut_node, bool allow_null, Movimento excluded_move) {
     if (ply >= MAX_PLY_SAFE) return Avaliacao::avaliar(tab);
 
+    if (node_limit > 0 && (w.nodes_local & 255) == 0 && w.nodes_local >= node_limit) {
+        stop_flag->store(true, std::memory_order_relaxed);
+        return 0;
+    }
+
     if ((w.nodes_local & 4095) == 0) {
         if (w.nodes_local > w.nodes_flushed) {
             total_nodes.fetch_add(w.nodes_local - w.nodes_flushed, std::memory_order_relaxed);
@@ -1557,6 +1562,12 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
         if (esta_em_xeque(tab)) return -VALOR_MATE + ply;
         return Avaliacao::avaliar(tab);
     }
+
+    if (node_limit > 0 && (w.nodes_local & 255) == 0 && w.nodes_local >= node_limit) {
+        stop_flag->store(true, std::memory_order_relaxed);
+        return 0;
+    }
+
     if ((w.nodes_local & 2047) == 0 && w.id == 0) verificar_parada();
     if (stop_flag->load(std::memory_order_relaxed)) return 0;
     w.nodes_local++;
@@ -1753,4 +1764,88 @@ Movimento Busca::obter_lance_tuning(Tabuleiro& tab, int profundidade_max) {
 
     this->stop_flag = nullptr;
     return melhor;
+}
+
+Movimento Busca::buscar_datagen(Tabuleiro& tab, uint64_t max_nodes,
+    const std::vector<Bitboard>& historico, int& out_score, int max_depth) {
+    if (workers.empty()) set_threads(1);
+
+    std::atomic<bool> local_stop(false);
+    stop_flag = &local_stop;
+    ptr_historico = &historico;
+    busca_infinita = true;
+    tempo_soft_ms = 0;
+    tempo_limite_ms = 0;
+    tempo_inicio = std::chrono::steady_clock::now();
+    total_nodes.store(0, std::memory_order_relaxed);
+
+    tt.nova_busca();
+    SearchWorker& w0 = *workers[0];
+    w0.envelhecer_historicos();
+    w0.limpar_busca();
+
+    Movimento best_move = Movimento();
+    int best_score = 0;
+
+    for (int depth = 1; depth <= max_depth; ++depth) {
+        node_limit = (depth == 1) ? 0ULL : max_nodes;
+        int sc = 0;
+        if (depth < 6) {
+            sc = alphabeta(w0, tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+        }
+        else {
+            int delta = 30;
+            int alpha = std::max(-INFINITO_LOCAL, best_score - delta);
+            int beta = std::min(INFINITO_LOCAL, best_score + delta);
+            while (true) {
+                sc = alphabeta(w0, tab, depth, alpha, beta, 0, false, true);
+                if (local_stop.load(std::memory_order_relaxed)) break;
+
+                if (sc <= alpha) {
+                    beta = (alpha + beta) / 2;
+                    alpha = std::max(-INFINITO_LOCAL, alpha - delta);
+                    delta += delta;
+                }
+                else if (sc >= beta) {
+                    beta = std::min(INFINITO_LOCAL, beta + delta);
+                    delta += delta;
+                }
+                else {
+                    break;
+                }
+                if (delta > 300) {
+                    sc = alphabeta(w0, tab, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
+                    break;
+                }
+            }
+        }
+
+        if (local_stop.load(std::memory_order_relaxed)) break;
+
+        best_score = sc;
+        if (w0.pv_length[0] > 0) {
+            best_move = w0.pv_table[0][0];
+        }
+        else {
+            EntradaTT e;
+            if (tt.ler(tab.get_chave_zobrist(), e) && e.melhor_lance.de != e.melhor_lance.para) {
+                best_move = e.melhor_lance;
+            }
+        }
+
+        if (std::abs(best_score) > MATE_IN_MAX_PLY) break;
+        if (w0.nodes_local >= (max_nodes * 3) / 4) break;
+    }
+
+    if (best_move.de == best_move.para) {
+        ListaMovimentosPilha l;
+        GeradorMovimentos::gerar_movimentos(tab, l);
+        if (l.contador > 0) best_move = l.lances[0];
+    }
+
+    node_limit = 0;
+    stop_flag = nullptr;
+    ptr_historico = nullptr;
+    out_score = best_score;
+    return best_move;
 }

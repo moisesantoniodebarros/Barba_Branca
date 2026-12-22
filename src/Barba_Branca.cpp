@@ -10,12 +10,16 @@
 #include "tipos.h"
 #include "Nnue.h"
 #include "Avaliacao.h"
+#include "Datagen.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
+
 #include <clocale>
 #include <iostream>
 #include <sstream>
@@ -29,6 +33,7 @@ namespace fs = std::filesystem;
 
 // Descobre em qual pasta o .exe está rodando
 std::string obter_diretorio_do_executavel() {
+#ifdef _WIN32
     char buffer[MAX_PATH];
     GetModuleFileNameA(NULL, buffer, MAX_PATH);
     std::string caminho_completo(buffer);
@@ -37,7 +42,8 @@ std::string obter_diretorio_do_executavel() {
     if (ultima_barra != std::string::npos) {
         return caminho_completo.substr(0, ultima_barra + 1);
     }
-    return "";
+#endif
+    return "./";
 }
 
 // Procura "Melhores_Redes" subindo a partir da pasta do .exe (até 5 níveis)
@@ -55,6 +61,7 @@ std::string encontrar_pasta_redes(const std::string& pasta_inicial) {
 }
 
 bool carregar_nnue_embutida() {
+#ifdef _WIN32
     HRSRC res = FindResourceA(NULL, MAKEINTRESOURCEA(101), MAKEINTRESOURCEA(10));
     if (!res) return false;
     HGLOBAL mem = LoadResource(NULL, res);
@@ -63,6 +70,9 @@ bool carregar_nnue_embutida() {
     const void* ptr = LockResource(mem);
     if (!ptr || sz == 0) return false;
     return NNUE::LoadFromMemory(ptr, static_cast<size_t>(sz));
+#else
+    return false;
+#endif
 }
 
 // Espelha qualquer FEN verticalmente e inverte cores/turno/roque/en-passant
@@ -424,10 +434,28 @@ void rodar_bateria_testes_nnue(const std::string& versao) {
 }
 
 int main(int argc, char* argv[]) {
+#ifdef _WIN32
     setlocale(LC_ALL, ".UTF8");
     SetConsoleOutputCP(CP_UTF8);
+#endif
 
-    bool rodar_testes = (argc > 1 && std::string(argv[1]) == "--test");
+    bool rodar_testes = false;
+    bool rodar_datagen = false;
+    std::string nnue_externa;
+    DatagenConfig dg_cfg;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--test") rodar_testes = true;
+        else if (arg == "--datagen") rodar_datagen = true;
+        else if (arg == "--nnue" && i + 1 < argc) nnue_externa = argv[++i];
+        else if (arg == "--threads" && i + 1 < argc) dg_cfg.threads = std::stoi(argv[++i]);
+        else if (arg == "--nodes" && i + 1 < argc) dg_cfg.nodes_per_move = std::stoull(argv[++i]);
+        else if (arg == "--positions" && i + 1 < argc) dg_cfg.target_positions = std::stoull(argv[++i]);
+        else if (arg == "--hash" && i + 1 < argc) dg_cfg.hash_mb_per_thread = std::stoull(argv[++i]);
+        else if (arg == "--seed" && i + 1 < argc) dg_cfg.seed = std::stoull(argv[++i]);
+        else if (arg == "--out" && i + 1 < argc) dg_cfg.output_path = argv[++i];
+    }
 
     // Inicializa os subsistemas do motor
     Zobrist::init();
@@ -439,8 +467,21 @@ int main(int argc, char* argv[]) {
     std::string versao = "v8_1536_rede1_best2";
     bool carregou_nnue = false;
 
-    // 1. Tenta carregar a rede embutida dentro do próprio .exe (funciona em qualquer pasta!)
-    if (carregar_nnue_embutida()) {
+    // 1. Se passou --nnue <arquivo>, carrega ela primeiro (ideal para Linux/Colab)
+    if (!nnue_externa.empty()) {
+        if (NNUE::Load(nnue_externa)) {
+            NNUE::SetNetworkName(nnue_externa);
+            usa_nnue = true;
+            carregou_nnue = true;
+            std::cout << "info string NNUE carregada via --nnue: " << nnue_externa << std::endl;
+        }
+        else {
+            std::cerr << "ERRO: Falha ao carregar --nnue: " << nnue_externa << std::endl;
+            return 1;
+        }
+    }
+    // 2. Tenta carregar a rede embutida dentro do .exe (Windows)
+    else if (carregar_nnue_embutida()) {
         NNUE::SetNetworkName(versao);
         usa_nnue = true;
         carregou_nnue = true;
@@ -449,11 +490,12 @@ int main(int argc, char* argv[]) {
         }
     }
     else {
-        // 2. Fallback automático para o arquivo em disco (caso .rc não esteja incluído)
+        // 3. Fallback automatico para arquivo em disco
         std::string pasta_redes = encontrar_pasta_redes(pasta_base);
         if (!pasta_redes.empty()) {
-            std::string caminho_rede = pasta_redes + "/512_Neuronios/barba_branca_" + versao + ".nnue";
+            std::string caminho_rede = pasta_redes + "/1536_Neuronios/barba_branca_" + versao + ".nnue";
             if (NNUE::Load(caminho_rede)) {
+                NNUE::SetNetworkName(versao);
                 usa_nnue = true;
                 carregou_nnue = true;
                 if (rodar_testes) {
@@ -465,21 +507,24 @@ int main(int argc, char* argv[]) {
 
     if (carregou_nnue) {
         if (rodar_testes) {
-            rodar_bateria_testes_nnue(versao);
+            rodar_bateria_testes_nnue(NNUE::GetNetworkName());
         }
     }
     else {
         usa_nnue = false;
-        //if (rodar_testes) {
-            std::cout << "info string AVISO: Nenhuma NNUE encontrada. Usando avaliacao manual." << std::endl;
-        //}
+        std::cout << "info string AVISO: Nenhuma NNUE encontrada. Usando avaliacao manual." << std::endl;
     }
 
     std::string caminho_pesos = pasta_base + "pesos.txt";
     if (PESOS.carregar_de_arquivo(caminho_pesos)) {
         if (rodar_testes) {
-        std::cout << "info string Pesos TXT carregados." << std::endl;
+            std::cout << "info string Pesos TXT carregados." << std::endl;
         }
+    }
+
+    if (rodar_datagen) {
+        Datagen::executar(dg_cfg);
+        return 0;
     }
 
     UCI uci;

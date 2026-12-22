@@ -9,9 +9,13 @@
 #include "ataques_precalculados.h"
 #include "bit_utils.h"
 #include "bit_tabl.h"
-#include <intrin.h>
 
-#include <windows.h>
+
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
+
+
 #include <clocale>
 #include <iostream>
 #include <string>  
