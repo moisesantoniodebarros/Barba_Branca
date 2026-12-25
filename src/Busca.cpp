@@ -737,6 +737,15 @@ void Busca::set_opening_variety(int cp) {
     opening_variety_cp = std::clamp(cp, 0, 30);
 }
 
+void Busca::set_contempt(int cp) {
+    contempt_cp = std::clamp(cp, -50, 100);
+}
+
+int Busca::draw_value(const Tabuleiro& tab) const {
+    if (contempt_atual == 0) return 0;
+    return (tab.get_lado_a_jogar() == root_color) ? -contempt_atual : contempt_atual;
+}
+
 void Busca::limpar_memoria() {
     tt.limpar();
     for (auto& w : workers) {
@@ -825,6 +834,32 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
 
     SearchWorker& w0 = *workers[0];
     w0.limpar_busca();
+
+    root_color = tab.get_lado_a_jogar();
+    if (contempt_cp == 0) {
+        contempt_atual = 0;
+    }
+    else {
+        // 1. Escala por material nao-peao (em finais puros de peoes cai para 0)
+        Bitboard nao_peoes =
+            tab.get_pecas(Cor::Branco, TipoPeca::Cavalo) | tab.get_pecas(Cor::Preto, TipoPeca::Cavalo) |
+            tab.get_pecas(Cor::Branco, TipoPeca::Bispo) | tab.get_pecas(Cor::Preto, TipoPeca::Bispo) |
+            tab.get_pecas(Cor::Branco, TipoPeca::Torre) | tab.get_pecas(Cor::Preto, TipoPeca::Torre) |
+            tab.get_pecas(Cor::Branco, TipoPeca::Dama) | tab.get_pecas(Cor::Preto, TipoPeca::Dama);
+        int n_maiores = static_cast<int>(__popcnt64(nao_peoes));
+        int phase_scale = std::min(n_maiores, 8); // 0..8
+
+        // 2. Escala dinamica pela avaliacao atual da raiz:
+        //    Igual/melhor (>= -45 cp): 100% do contempt (recusa repeticoes, joga para ganhar!)
+        //    Claramente inferior (<= -105 cp): 0% (procura linhas de empate contra 2900+!)
+        int root_eval = Avaliacao::avaliar(tab);
+        int eval_scale = 100;
+        if (contempt_cp > 0) {
+            if (root_eval <= -105) eval_scale = 0;
+            else if (root_eval < -45) eval_scale = ((root_eval + 105) * 100) / 60;
+        }
+        contempt_atual = (contempt_cp * phase_scale * eval_scale) / 800;
+    }
 
     ListaMovimentosPilha lances_legais;
     GeradorMovimentos::gerar_movimentos(tab, lances_legais);
@@ -1139,7 +1174,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         w.eval_stack[ply] = EVAL_NONE;
         w.double_extensions[ply] = (ply > 0) ? w.double_extensions[ply - 1] : 0;
         if (ply > 0) {
-            if (is_draw(w, tab, ply)) return 0;
+            if (is_draw(w, tab, ply)) return draw_value(tab);;
         }
     }
 
@@ -1545,7 +1580,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
 
     if (moves_searched == 0) {
         if (in_singular) return alfa;
-        return em_xeque ? (-VALOR_MATE + ply) : 0;
+        return em_xeque ? (-VALOR_MATE + ply) : draw_value(tab);
     }
 
     if (!in_singular) {
@@ -1778,6 +1813,8 @@ Movimento Busca::buscar_datagen(Tabuleiro& tab, uint64_t max_nodes,
     tempo_limite_ms = 0;
     tempo_inicio = std::chrono::steady_clock::now();
     total_nodes.store(0, std::memory_order_relaxed);
+
+    contempt_atual = 0;
 
     tt.nova_busca();
     SearchWorker& w0 = *workers[0];

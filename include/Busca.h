@@ -26,6 +26,9 @@ public:
     void set_opening_variety(int cp);
     int get_opening_variety() const { return opening_variety_cp; }
 
+    void set_contempt(int cp);
+    int get_contempt() const { return contempt_cp; }
+
     void procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int tempo_alvo_ms,
         std::atomic<bool>& parar, const std::vector<Bitboard>& historico, int tempo_hard_ms = 0);
 
@@ -71,6 +74,12 @@ private:
     int opening_variety_cp = 0;
 
     uint64_t node_limit = 0;
+
+    int draw_value(const Tabuleiro& tab) const;
+
+    int contempt_cp = 0;
+    int contempt_atual = 0;
+    Cor root_color = Cor::Branco;
 };
 
 #endif // BUSCA_H
