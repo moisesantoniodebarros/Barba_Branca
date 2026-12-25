@@ -25,6 +25,7 @@ struct DatagenConfig {
     uint64_t target_positions = 1000000;
     size_t hash_mb_per_thread = 16;
     uint64_t seed = 20261222ULL;
+    int sample_pct = 50;
     std::string output_path = "selfplay_v8.dat";
 };
 

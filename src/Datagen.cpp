@@ -71,6 +71,8 @@ namespace Datagen {
     void executar(const DatagenConfig& cfg) {
         const int n_threads = std::clamp(cfg.threads, 1, 64);
 
+        const int sample_pct = std::clamp(cfg.sample_pct, 1, 100);
+
         FILE* fout = std::fopen(cfg.output_path.c_str(), "wb");
         if (!fout) {
             std::cerr << "[Datagen] ERRO ao criar arquivo: " << cfg.output_path << std::endl;
@@ -81,9 +83,10 @@ namespace Datagen {
         std::setvbuf(fout, io_buf.data(), _IOFBF, BUFSZ);
 
         std::cout << "====================================================================\n"
-            << "  BarbaBranca v8.5 — Self-Play Datagen C++ (32 bytes/pos, Eval+WDL)\n"
+            << "  BarbaBranca v8.6 — Self-Play Datagen C++ (32 bytes/pos, Eval+WDL)\n"
             << "  Threads: " << n_threads
             << " | Nodes/lance: " << cfg.nodes_per_move
+            << " | Sample: " << sample_pct << "%"
             << " | Meta: " << cfg.target_positions << " pos\n"
             << "  Saida:   " << cfg.output_path
             << " | Hash/thread: " << cfg.hash_mb_per_thread << " MB\n"
@@ -122,8 +125,9 @@ namespace Datagen {
                 historico.push_back(tab.get_chave_zobrist());
                 game_buf.clear();
 
-                // 1. Abertura aleatoria controlada (8 ou 9 plies)
-                const int open_plies = 8 + static_cast<int>(rng() & 1ULL);
+                
+                // 1. Abertura aleatoria controlada (8 a 11 plies — 50/50 Brancas/Pretas)
+                const int open_plies = 8 + static_cast<int>(rng() & 3ULL);
                 bool abertura_ok = true;
                 for (int p = 0; p < open_plies; ++p) {
                     GeradorMovimentos::gerar_movimentos(tab, legais);
@@ -140,7 +144,7 @@ namespace Datagen {
                 // Filtro de abertura equilibrada (evita aberturas aleatorias ja perdidas)
                 int init_sc = 0;
                 busca.buscar_datagen(tab, 1500, historico, init_sc, 8);
-                if (std::abs(init_sc) > 350) continue;
+                if (std::abs(init_sc) > 300) continue;
 
                 // 2. Partida self-play completa
                 int8_t result_white = 0;
@@ -202,11 +206,13 @@ namespace Datagen {
                         draw_streak = 0;
                     }
 
-                    // Filtro cirurgico: grava SOMENTE posicoes quietas (sem xeque, captura ou promocao)
+                    // Filtro cirurgico: posicoes quietas + subamostragem para dobrar diversidade de jogos
                     const bool is_capture = (best.peca_capturada != TipoPeca::NUM_TIPOS);
                     const bool is_promo = ((best.flag & MovimentoFlag::Promocao) != MovimentoFlag::Nenhum);
                     if (!em_xeque && !is_capture && !is_promo && std::abs(score) < 25000) {
-                        game_buf.push_back(empacotar_posicao(tab, score));
+                        if (sample_pct >= 100 || static_cast<int>(rng() % 100ULL) < sample_pct) {
+                            game_buf.push_back(empacotar_posicao(tab, score));
+                        }
                     }
 
                     tab.fazer_movimento(best);

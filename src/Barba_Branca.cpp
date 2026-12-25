@@ -454,6 +454,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--positions" && i + 1 < argc) dg_cfg.target_positions = std::stoull(argv[++i]);
         else if (arg == "--hash" && i + 1 < argc) dg_cfg.hash_mb_per_thread = std::stoull(argv[++i]);
         else if (arg == "--seed" && i + 1 < argc) dg_cfg.seed = std::stoull(argv[++i]);
+        else if (arg == "--sample-pct" && i + 1 < argc) dg_cfg.sample_pct = std::stoi(argv[++i]);
         else if (arg == "--out" && i + 1 < argc) dg_cfg.output_path = argv[++i];
     }
 
