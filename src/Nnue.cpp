@@ -2,6 +2,7 @@
 #include <fstream>
 #include <iostream>
 #include <cstring>
+#include <cmath>
 #include <cassert>
 #include <vector>
 #include <string>
@@ -13,8 +14,7 @@ namespace NNUE {
     bool g_Loaded = false;
     std::string g_NetworkName = "unknown";
 
-    // Mapa simétrico de 16 King Buckets com Espelhamento Horizontal (v8)
-    // Fileiras 1-2: 1 bucket por casa espelhada; 3-4: 2x1; 5-8: 2x2
+    // Mapa simétrico de 16 King Buckets com Espelhamento Horizontal (v8 / v9)
     constexpr int kKingBucketMap16[64] = {
          0,  1,  2,  3,   3,  2,  1,  0,
          4,  5,  6,  7,   7,  6,  5,  4,
@@ -42,7 +42,7 @@ namespace NNUE {
     static inline int GetKingBucketState(int perspective, int king_sq) {
         const int final_ksq = (perspective == 1) ? (king_sq ^ 56) : king_sq;
         if (!g_Config.use_hm) {
-            return final_ksq; // v6 / v7: cada casa do rei é um bucket
+            return final_ksq;
         }
         const int hm_bit = (final_ksq & 4) ? 1 : 0;
         return (hm_bit << 5) | kKingBucketMap16[final_ksq];
@@ -167,6 +167,22 @@ namespace NNUE {
             cfg.divisor = (static_cast<int64_t>(cfg.qa) * cfg.qa * cfg.qb) / 2;
             return true;
         }
+        if (magic == kMagicV9_1024 && size == kV9ExpectedBytes) {
+            cfg.magic = magic;
+            cfg.input_size = kInputSizeV8;
+            cfg.king_buckets = 16;
+            cfg.use_hm = true;
+            cfg.hidden_size = kV9HiddenSize;
+            cfg.output_buckets = 8;
+            cfg.bucket_shift = 2;
+            cfg.qa = 255;
+            cfg.qb = 64; // quantizacao int8 de L1
+            cfg.scale = 100;
+            cfg.crelu_max = 255;
+            cfg.activation = NNUEActivation::DeepPairwiseSCReLU;
+            cfg.divisor = 1;
+            return true;
+        }
         return false;
     }
 
@@ -192,7 +208,6 @@ namespace NNUE {
         size_t off = sizeof(uint32_t);
         const size_t fw_bytes = static_cast<size_t>(cfg.input_size) * cfg.hidden_size * sizeof(int16_t);
         const size_t fb_bytes = static_cast<size_t>(cfg.hidden_size) * sizeof(int16_t);
-        const size_t ow_row_bytes = static_cast<size_t>(2 * cfg.hidden_size) * sizeof(int16_t);
 
         std::memcpy(g_Network.feature_weights, ptr + off, fw_bytes);
         off += fw_bytes;
@@ -200,22 +215,38 @@ namespace NNUE {
         std::memcpy(g_Network.feature_biases, ptr + off, fb_bytes);
         off += fb_bytes;
 
-        for (int b = 0; b < cfg.output_buckets; ++b) {
-            std::memcpy(g_Network.output_weights[b], ptr + off, ow_row_bytes);
-            off += ow_row_bytes;
-        }
-
-        std::memset(g_Network.output_bias, 0, sizeof(g_Network.output_bias));
-        if (magic == kMagicV6) {
-            int16_t b16 = 0;
-            std::memcpy(&b16, ptr + off, sizeof(int16_t));
-            off += sizeof(int16_t);
-            g_Network.output_bias[0] = static_cast<int32_t>(b16);
+        if (magic == kMagicV9_1024) {
+            auto read_blob = [&](void* dst, size_t nbytes) {
+                std::memcpy(dst, ptr + off, nbytes);
+                off += nbytes;
+                };
+            read_blob(g_Network.v9.l1_weights, sizeof(g_Network.v9.l1_weights));
+            read_blob(g_Network.v9.l1_biases, sizeof(g_Network.v9.l1_biases));
+            read_blob(g_Network.v9.l2_weights, sizeof(g_Network.v9.l2_weights));
+            read_blob(g_Network.v9.l2_biases, sizeof(g_Network.v9.l2_biases));
+            read_blob(g_Network.v9.out_weights, sizeof(g_Network.v9.out_weights));
+            read_blob(g_Network.v9.skip_weights, sizeof(g_Network.v9.skip_weights));
+            read_blob(g_Network.v9.out_bias, sizeof(g_Network.v9.out_bias));
         }
         else {
-            const size_t ob_bytes = static_cast<size_t>(cfg.output_buckets) * sizeof(int32_t);
-            std::memcpy(g_Network.output_bias, ptr + off, ob_bytes);
-            off += ob_bytes;
+            const size_t ow_row_bytes = static_cast<size_t>(2 * cfg.hidden_size) * sizeof(int16_t);
+            for (int b = 0; b < cfg.output_buckets; ++b) {
+                std::memcpy(g_Network.output_weights[b], ptr + off, ow_row_bytes);
+                off += ow_row_bytes;
+            }
+
+            std::memset(g_Network.output_bias, 0, sizeof(g_Network.output_bias));
+            if (magic == kMagicV6) {
+                int16_t b16 = 0;
+                std::memcpy(&b16, ptr + off, sizeof(int16_t));
+                off += sizeof(int16_t);
+                g_Network.output_bias[0] = static_cast<int32_t>(b16);
+            }
+            else {
+                const size_t ob_bytes = static_cast<size_t>(cfg.output_buckets) * sizeof(int32_t);
+                std::memcpy(g_Network.output_bias, ptr + off, ob_bytes);
+                off += ob_bytes;
+            }
         }
 
         assert(off == size);
@@ -324,7 +355,6 @@ namespace NNUE {
         int16_t* d = dst.values;
 
         if (nr == 1 && na == 1) {
-            // Caso mais comum (~75%): lance quieto ou promoção
             const int16_t* r0 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[0]) * H];
             const int16_t* a0 = &g_Network.feature_weights[static_cast<size_t>(add_idx[0]) * H];
             for (int i = 0; i < H; i += 64) {
@@ -337,7 +367,6 @@ namespace NNUE {
             }
         }
         else if (nr == 2 && na == 1) {
-            // Captura normal ou en passant
             const int16_t* r0 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[0]) * H];
             const int16_t* r1 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[1]) * H];
             const int16_t* a0 = &g_Network.feature_weights[static_cast<size_t>(add_idx[0]) * H];
@@ -352,7 +381,6 @@ namespace NNUE {
             }
         }
         else if (nr == 2 && na == 2) {
-            // Roque (perspectiva do adversário)
             const int16_t* r0 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[0]) * H];
             const int16_t* r1 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[1]) * H];
             const int16_t* a0 = &g_Network.feature_weights[static_cast<size_t>(add_idx[0]) * H];
@@ -369,7 +397,6 @@ namespace NNUE {
             }
         }
         else if (nr == 1 && na == 0) {
-            // Captura de rei permanecendo no mesmo King Bucket e mesmo lado HM
             const int16_t* r0 = &g_Network.feature_weights[static_cast<size_t>(rem_idx[0]) * H];
             for (int i = 0; i < H; i += 64) {
                 for (int k = 0; k < 64; k += 16) {
@@ -419,10 +446,187 @@ namespace NNUE {
         return _mm_cvtsi128_si32(vlow);
     }
 
+    inline float hsum_ps(__m256 v) {
+        __m128 lo = _mm256_castps256_ps128(v);
+        __m128 hi = _mm256_extractf128_ps(v, 1);
+        lo = _mm_add_ps(lo, hi);
+        __m128 shuf = _mm_movehdup_ps(lo);
+        lo = _mm_add_ps(lo, shuf);
+        shuf = _mm_movehl_ps(shuf, lo);
+        lo = _mm_add_ss(lo, shuf);
+        return _mm_cvtss_f32(lo);
+    }
+
+    struct NnzLookup {
+        alignas(64) uint16_t indices[256][8]{};
+        uint8_t count[256]{};
+
+        constexpr NnzLookup() {
+            for (int m = 0; m < 256; ++m) {
+                int cnt = 0;
+                for (int b = 0; b < 8; ++b) {
+                    if (m & (1 << b)) {
+                        indices[m][cnt++] = static_cast<uint16_t>(b);
+                    }
+                }
+                count[m] = static_cast<uint8_t>(cnt);
+            }
+        }
+    };
+    static constexpr NnzLookup kNnz{};
+
+    // =========================================================================
+    // AVALIACAO PROFUNDA v9 (AVX2): Pairwise + NNZ Branchless -> L1 2x -> L2 -> Out
+    // =========================================================================
+    static int EvaluateV9AVX2(const Accumulator& stm_acc, const Accumulator& nstm_acc, int bucket) {
+        alignas(64) uint8_t pw[1024];
+        alignas(32) uint16_t nnz_idx[264]; // 256 + 8 folga para storeu de 128 bits
+        int nnz_count = 0;
+
+        const __m256i v_zero = _mm256_setzero_si256();
+        const __m256i v_qa = _mm256_set1_epi16(255);
+        const __m128i v_step = _mm_set1_epi16(8);
+
+        auto pairwise_half = [&](const int16_t* acc, uint8_t* dst, int start_chunk) {
+            __m128i v_base = _mm_set1_epi16(static_cast<int16_t>(start_chunk));
+            for (int i = 0; i < kV9PairwiseHalf; i += 32) {
+                __m256i a0 = _mm256_max_epi16(v_zero, _mm256_min_epi16(v_qa, _mm256_load_si256((const __m256i*) & acc[i])));
+                __m256i b0 = _mm256_max_epi16(v_zero, _mm256_min_epi16(v_qa, _mm256_load_si256((const __m256i*) & acc[i + kV9PairwiseHalf])));
+                __m256i p0 = _mm256_srli_epi16(_mm256_mullo_epi16(a0, b0), 9);
+
+                __m256i a1 = _mm256_max_epi16(v_zero, _mm256_min_epi16(v_qa, _mm256_load_si256((const __m256i*) & acc[i + 16])));
+                __m256i b1 = _mm256_max_epi16(v_zero, _mm256_min_epi16(v_qa, _mm256_load_si256((const __m256i*) & acc[i + 16 + kV9PairwiseHalf])));
+                __m256i p1 = _mm256_srli_epi16(_mm256_mullo_epi16(a1, b1), 9);
+
+                __m256i packed = _mm256_packus_epi16(p0, p1);
+                packed = _mm256_permute4x64_epi64(packed, _MM_SHUFFLE(3, 1, 2, 0));
+                _mm256_store_si256((__m256i*) & dst[i], packed);
+
+                // Extracao branchless dos chunks 4-byte nao-zeros (todos bytes <= 127 => int32 > 0 sse != 0!)
+                const uint32_t mask = static_cast<uint32_t>(
+                    _mm256_movemask_ps(_mm256_castsi256_ps(_mm256_cmpgt_epi32(packed, v_zero)))
+                    );
+                __m128i offs = _mm_load_si128((const __m128i*)kNnz.indices[mask]);
+                _mm_storeu_si128((__m128i*) & nnz_idx[nnz_count], _mm_add_epi16(offs, v_base));
+                nnz_count += kNnz.count[mask];
+                v_base = _mm_add_epi16(v_base, v_step);
+            }
+            };
+
+        pairwise_half(stm_acc.values, &pw[0], 0);
+        pairwise_half(nstm_acc.values, &pw[kV9PairwiseHalf], 128);
+
+        // L1 (1024 uint8 -> 16 int32) sem nenhum branch de zero e desenrolada 2x
+        const uint32_t* pw32 = reinterpret_cast<const uint32_t*>(pw);
+        const int8_t* l1_w = g_Network.v9.l1_weights[bucket];
+        const __m256i v_ones = _mm256_set1_epi16(1);
+
+        __m256i acc0a = _mm256_setzero_si256();
+        __m256i acc0b = _mm256_setzero_si256();
+        __m256i acc1a = _mm256_setzero_si256();
+        __m256i acc1b = _mm256_setzero_si256();
+
+        int idx = 0;
+        for (; idx + 1 < nnz_count; idx += 2) {
+            const int c0 = nnz_idx[idx];
+            const int c1 = nnz_idx[idx + 1];
+
+            const __m256i vin0 = _mm256_set1_epi32(static_cast<int32_t>(pw32[c0]));
+            const __m256i vin1 = _mm256_set1_epi32(static_cast<int32_t>(pw32[c1]));
+            const int8_t* wp0 = &l1_w[c0 * 64];
+            const int8_t* wp1 = &l1_w[c1 * 64];
+
+            __m256i m0a = _mm256_maddubs_epi16(vin0, _mm256_load_si256((const __m256i*)wp0));
+            __m256i m0b = _mm256_maddubs_epi16(vin1, _mm256_load_si256((const __m256i*)wp1));
+            acc0a = _mm256_add_epi32(acc0a, _mm256_madd_epi16(m0a, v_ones));
+            acc0b = _mm256_add_epi32(acc0b, _mm256_madd_epi16(m0b, v_ones));
+
+            __m256i m1a = _mm256_maddubs_epi16(vin0, _mm256_load_si256((const __m256i*)(wp0 + 32)));
+            __m256i m1b = _mm256_maddubs_epi16(vin1, _mm256_load_si256((const __m256i*)(wp1 + 32)));
+            acc1a = _mm256_add_epi32(acc1a, _mm256_madd_epi16(m1a, v_ones));
+            acc1b = _mm256_add_epi32(acc1b, _mm256_madd_epi16(m1b, v_ones));
+        }
+
+        __m256i acc0 = _mm256_add_epi32(acc0a, acc0b);
+        __m256i acc1 = _mm256_add_epi32(acc1a, acc1b);
+
+        if (idx < nnz_count) {
+            const int c0 = nnz_idx[idx];
+            const __m256i vin0 = _mm256_set1_epi32(static_cast<int32_t>(pw32[c0]));
+            const int8_t* wp0 = &l1_w[c0 * 64];
+            acc0 = _mm256_add_epi32(acc0, _mm256_madd_epi16(_mm256_maddubs_epi16(vin0, _mm256_load_si256((const __m256i*)wp0)), v_ones));
+            acc1 = _mm256_add_epi32(acc1, _mm256_madd_epi16(_mm256_maddubs_epi16(vin0, _mm256_load_si256((const __m256i*)(wp0 + 32))), v_ones));
+        }
+
+        // Converte L1 -> float32 + SCReLU [0, 1]^2
+        constexpr float kL1InvScale = 512.0f / (255.0f * 255.0f * 64.0f);
+        const __m256 v_scale = _mm256_set1_ps(kL1InvScale);
+        const __m256 v_fzero = _mm256_setzero_ps();
+        const __m256 v_fone = _mm256_set1_ps(1.0f);
+
+        const float* l1_b = g_Network.v9.l1_biases[bucket];
+        __m256 h1_0 = _mm256_add_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(acc0), v_scale), _mm256_load_ps(&l1_b[0]));
+        __m256 h1_1 = _mm256_add_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(acc1), v_scale), _mm256_load_ps(&l1_b[8]));
+
+        __m256 a1_0 = _mm256_min_ps(v_fone, _mm256_max_ps(v_fzero, h1_0));
+        a1_0 = _mm256_mul_ps(a1_0, a1_0);
+        __m256 a1_1 = _mm256_min_ps(v_fone, _mm256_max_ps(v_fzero, h1_1));
+        a1_1 = _mm256_mul_ps(a1_1, a1_1);
+
+        alignas(32) float a1[kV9L1Size];
+        _mm256_store_ps(&a1[0], a1_0);
+        _mm256_store_ps(&a1[8], a1_1);
+
+        // L2 (16 -> 32 float32) 100% branchless
+        const float* l2_b = g_Network.v9.l2_biases[bucket];
+        __m256 h2_0 = _mm256_load_ps(&l2_b[0]);
+        __m256 h2_1 = _mm256_load_ps(&l2_b[8]);
+        __m256 h2_2 = _mm256_load_ps(&l2_b[16]);
+        __m256 h2_3 = _mm256_load_ps(&l2_b[24]);
+
+        for (int i = 0; i < kV9L1Size; ++i) {
+            const __m256 va = _mm256_set1_ps(a1[i]);
+            const float* w2 = g_Network.v9.l2_weights[bucket][i];
+            h2_0 = _mm256_add_ps(h2_0, _mm256_mul_ps(va, _mm256_load_ps(&w2[0])));
+            h2_1 = _mm256_add_ps(h2_1, _mm256_mul_ps(va, _mm256_load_ps(&w2[8])));
+            h2_2 = _mm256_add_ps(h2_2, _mm256_mul_ps(va, _mm256_load_ps(&w2[16])));
+            h2_3 = _mm256_add_ps(h2_3, _mm256_mul_ps(va, _mm256_load_ps(&w2[24])));
+        }
+
+        // SCReLU em L2
+        h2_0 = _mm256_min_ps(v_fone, _mm256_max_ps(v_fzero, h2_0)); h2_0 = _mm256_mul_ps(h2_0, h2_0);
+        h2_1 = _mm256_min_ps(v_fone, _mm256_max_ps(v_fzero, h2_1)); h2_1 = _mm256_mul_ps(h2_1, h2_1);
+        h2_2 = _mm256_min_ps(v_fone, _mm256_max_ps(v_fzero, h2_2)); h2_2 = _mm256_mul_ps(h2_2, h2_2);
+        h2_3 = _mm256_min_ps(v_fone, _mm256_max_ps(v_fzero, h2_3)); h2_3 = _mm256_mul_ps(h2_3, h2_3);
+
+        // Out (32 -> 1) + Skip (16 -> 1)
+        const float* ow = g_Network.v9.out_weights[bucket];
+        const float* sw = g_Network.v9.skip_weights[bucket];
+
+        __m256 s_out = _mm256_add_ps(
+            _mm256_add_ps(_mm256_mul_ps(h2_0, _mm256_load_ps(&ow[0])), _mm256_mul_ps(h2_1, _mm256_load_ps(&ow[8]))),
+            _mm256_add_ps(_mm256_mul_ps(h2_2, _mm256_load_ps(&ow[16])), _mm256_mul_ps(h2_3, _mm256_load_ps(&ow[24])))
+        );
+        __m256 s_skip = _mm256_add_ps(
+            _mm256_mul_ps(a1_0, _mm256_load_ps(&sw[0])),
+            _mm256_mul_ps(a1_1, _mm256_load_ps(&sw[8]))
+        );
+
+        float eval_pawns = hsum_ps(_mm256_add_ps(s_out, s_skip)) + g_Network.v9.out_bias[bucket];
+        int eval_cp = static_cast<int>(std::lround(eval_pawns * static_cast<float>(g_Config.scale)));
+        if (eval_cp > 30000) eval_cp = 30000;
+        if (eval_cp < -30000) eval_cp = -30000;
+        return eval_cp;
+    }
+
     int Evaluate(const Accumulator& stm_acc, const Accumulator& nstm_acc, int bucket) {
         if (!g_Loaded) return 0;
         if (bucket < 0) bucket = 0;
         if (bucket >= g_Config.output_buckets) bucket = g_Config.output_buckets - 1;
+
+        if (g_Config.activation == NNUEActivation::DeepPairwiseSCReLU) {
+            return EvaluateV9AVX2(stm_acc, nstm_acc, bucket);
+        }
 
         const int H = g_Config.hidden_size;
         const __m256i v_zero = _mm256_setzero_si256();
@@ -479,8 +683,10 @@ namespace NNUE {
         static uint32_t last_magic = 0;
         static int last_h = 0;
         if (last_magic != g_Config.magic || last_h != g_Config.hidden_size) {
-            std::cout << "info string Consts ("
-                << (g_Config.activation == NNUEActivation::SCReLU ? "SCReLU" : "CReLU")
+            const char* act_name =
+                (g_Config.activation == NNUEActivation::DeepPairwiseSCReLU) ? "DeepPairwiseSCReLU(v9)" :
+                (g_Config.activation == NNUEActivation::SCReLU ? "SCReLU" : "CReLU");
+            std::cout << "info string Consts (" << act_name
                 << "): Magic=0x" << std::hex << g_Config.magic << std::dec
                 << " KingBuckets=" << g_Config.king_buckets
                 << " HM=" << (g_Config.use_hm ? "ON" : "OFF")
@@ -494,9 +700,66 @@ namespace NNUE {
             last_h = g_Config.hidden_size;
         }
 
+        int max_abs = 0;
+        if (g_Config.activation == NNUEActivation::DeepPairwiseSCReLU) {
+            uint8_t pw[1024];
+            auto do_half = [&](const int16_t* acc, uint8_t* dst) {
+                for (int i = 0; i < kV9HiddenSize; ++i) {
+                    int a = acc[i] < 0 ? -acc[i] : acc[i];
+                    if (a > max_abs) max_abs = a;
+                }
+                for (int i = 0; i < kV9PairwiseHalf; ++i) {
+                    int32_t a = acc[i] < 0 ? 0 : (acc[i] > 255 ? 255 : acc[i]);
+                    int32_t b = acc[i + kV9PairwiseHalf] < 0 ? 0 : (acc[i + kV9PairwiseHalf] > 255 ? 255 : acc[i + kV9PairwiseHalf]);
+                    dst[i] = static_cast<uint8_t>((a * b) >> 9);
+                }
+                };
+            do_half(stm_acc.values, &pw[0]);
+            do_half(nstm_acc.values, &pw[kV9PairwiseHalf]);
+            out_max_acc = max_abs;
+
+            int32_t l1_i32[kV9L1Size] = {};
+            const int8_t* l1_w = g_Network.v9.l1_weights[bucket];
+            for (int c = 0; c < 256; ++c) {
+                for (int j = 0; j < kV9L1Size; ++j) {
+                    const int8_t* wp = &l1_w[c * 64 + j * 4];
+                    l1_i32[j] += static_cast<int32_t>(pw[c * 4 + 0]) * wp[0]
+                        + static_cast<int32_t>(pw[c * 4 + 1]) * wp[1]
+                        + static_cast<int32_t>(pw[c * 4 + 2]) * wp[2]
+                        + static_cast<int32_t>(pw[c * 4 + 3]) * wp[3];
+                }
+            }
+
+            constexpr float kL1InvScale = 512.0f / (255.0f * 255.0f * 64.0f);
+            float a1[kV9L1Size];
+            for (int j = 0; j < kV9L1Size; ++j) {
+                float h = static_cast<float>(l1_i32[j]) * kL1InvScale + g_Network.v9.l1_biases[bucket][j];
+                float v = h < 0.0f ? 0.0f : (h > 1.0f ? 1.0f : h);
+                a1[j] = v * v;
+            }
+
+            float a2[kV9L2Size];
+            for (int k = 0; k < kV9L2Size; ++k) {
+                float h = g_Network.v9.l2_biases[bucket][k];
+                for (int j = 0; j < kV9L1Size; ++j) {
+                    h += a1[j] * g_Network.v9.l2_weights[bucket][j][k];
+                }
+                float v = h < 0.0f ? 0.0f : (h > 1.0f ? 1.0f : h);
+                a2[k] = v * v;
+            }
+
+            float eval_pawns = g_Network.v9.out_bias[bucket];
+            for (int k = 0; k < kV9L2Size; ++k) eval_pawns += a2[k] * g_Network.v9.out_weights[bucket][k];
+            for (int j = 0; j < kV9L1Size; ++j) eval_pawns += a1[j] * g_Network.v9.skip_weights[bucket][j];
+
+            int eval_cp = static_cast<int>(std::lround(eval_pawns * static_cast<float>(g_Config.scale)));
+            if (eval_cp > 30000) eval_cp = 30000;
+            if (eval_cp < -30000) eval_cp = -30000;
+            return eval_cp;
+        }
+
         const int H = g_Config.hidden_size;
         const int16_t* out_w = g_Network.output_weights[bucket];
-        int max_abs = 0;
         int64_t final_sum = g_Network.output_bias[bucket];
 
         auto eval_half = [&](const int16_t* acc_values, const int16_t* weights) {
