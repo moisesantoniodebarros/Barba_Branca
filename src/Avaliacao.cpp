@@ -281,10 +281,10 @@ int Avaliacao::calcular_fase(const Tabuleiro& tab) {
 static int ajustar_eval_nnue_finais(const Tabuleiro& tab, int eval) {
     if (eval == 0) return 0;
 
-    // 1. Escala suave pela Regra dos 50 Lances (fortalezas / finais sem progresso)
+    // 1. Escala suave pela Regra dos 50 Lances (apenas apos 20 plies sem progresso)
     const int rule50 = static_cast<int>(tab.get_contador_regra50());
-    if (rule50 > 0) {
-        eval = (eval * (200 - rule50)) / 200;
+    if (rule50 > 20) {
+        eval = (eval * (220 - rule50)) / 200;
     }
 
     // 2. Empates tecnicos quando o lado com vantagem nao tem peoes
@@ -318,6 +318,47 @@ static int ajustar_eval_nnue_finais(const Tabuleiro& tab, int eval) {
             ));
             if (def_pecas >= 1) {
                 return eval / 4;
+            }
+        }
+    }
+
+    // 2b. Fortaleza teorica: Rei + Bispo(s) da cor errada + peao(s) de torre (a/h) vs Rei sozinho
+    {
+        const int pecas_fraco = static_cast<int>(_mm_popcnt_u64(tab.get_pecas_por_cor(fraco)));
+        if (pecas_fraco == 1) { // Lado fraco tem apenas o Rei
+            const int damas_forte = static_cast<int>(_mm_popcnt_u64(tab.get_pecas(forte, TipoPeca::Dama)));
+            const int torres_forte = static_cast<int>(_mm_popcnt_u64(tab.get_pecas(forte, TipoPeca::Torre)));
+            const int cavalos_forte = static_cast<int>(_mm_popcnt_u64(tab.get_pecas(forte, TipoPeca::Cavalo)));
+            const Bitboard bispos_forte = tab.get_pecas(forte, TipoPeca::Bispo);
+
+            if (damas_forte == 0 && torres_forte == 0 && cavalos_forte == 0 && bispos_forte && peoes_forte) {
+                constexpr Bitboard FILE_A = 0x0101010101010101ULL;
+                constexpr Bitboard FILE_H = 0x8080808080808080ULL;
+                constexpr Bitboard CASAS_CLARAS = 0x55AA55AA55AA55AAULL;
+
+                const bool so_coluna_a = (peoes_forte & ~FILE_A) == 0ULL;
+                const bool so_coluna_h = (peoes_forte & ~FILE_H) == 0ULL;
+
+                if (so_coluna_a || so_coluna_h) {
+                    const int prom_sq = (forte == Cor::Branco)
+                        ? (so_coluna_a ? 56 : 63)  // a8=56, h8=63
+                        : (so_coluna_a ? 0 : 7);   // a1=0,  h1=7
+
+                    const bool prom_clara = ((CASAS_CLARAS >> prom_sq) & 1ULL) != 0ULL;
+                    const Bitboard mask_cor_certa = prom_clara ? CASAS_CLARAS : ~CASAS_CLARAS;
+
+                    if ((bispos_forte & mask_cor_certa) == 0ULL) {
+                        const int k_fraco_sq = to_u8(tab.get_casa_rei(fraco));
+                        const int df = (k_fraco_sq & 7) - (prom_sq & 7);
+                        const int dr = (k_fraco_sq >> 3) - (prom_sq >> 3);
+                        const int dist_k_prom = (std::max)(df < 0 ? -df : df, dr < 0 ? -dr : dr);
+
+                        if (dist_k_prom <= 1) {
+                            return 0; // Rei defensor ja esta em {g7,g8,h7,h8} (empate absoluto)
+                        }
+                        return eval / 8; // Ainda a caminho do canto: reduz bastante o otimismo
+                    }
+                }
             }
         }
     }

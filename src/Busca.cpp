@@ -812,7 +812,7 @@ void Busca::executar_worker_auxiliar(int worker_id, Tabuleiro tab_local, int pro
 }
 
 void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int tempo_alvo_ms,
-    std::atomic<bool>& parar, const std::vector<Bitboard>& historico, int tempo_hard_ms) {
+    std::atomic<bool>& parar, const std::vector<Bitboard>& historico, int tempo_hard_ms, uint64_t max_nodes) {
 
     if (workers.empty()) set_threads(1);
 
@@ -826,6 +826,8 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
     tempo_inicio = std::chrono::steady_clock::now();
     total_nodes.store(0, std::memory_order_relaxed);
     tempo_ultimo_reporte = 0;
+
+    node_limit = max_nodes;
 
     tt.nova_busca();
     for (auto& w : workers) {
@@ -1059,7 +1061,9 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
                 limite_suave = tempo_soft_ms;
             }
             else {
-                limite_suave = instavel ? (tempo_soft_ms * 125LL / 100LL) : (tempo_soft_ms * 60LL / 100LL);
+                // Se estavel e ja passou de 70% do limite suave, a proxima depth provavelmente vai estourar muito
+                long long base_suave = instavel ? (tempo_soft_ms * 120LL / 100LL) : (tempo_soft_ms * 55LL / 100LL);
+                limite_suave = instavel ? base_suave : (base_suave * 75LL / 100LL);
             }
             if (tempo_gasto >= limite_suave) {
                 break;
@@ -1132,6 +1136,8 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
     if (!lance_eh_legal && lances_legais.contador > 0) {
         best_move_root = lances_legais.lances[0];
     }
+
+    node_limit = 0;
 
     std::cout << "bestmove " << best_move_root.to_uci_string() << std::endl;
 }
@@ -1429,7 +1435,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                     }
                 }
                 else if (singular_beta >= beta) {
-                    return beta;
+                    return singular_beta;
                 }
                 else if (score_tt >= beta) {
                     extension = -1;
@@ -1529,13 +1535,15 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                     int bonus = std::min(300 * profundidade - 250, 2000);
 
                     if (is_quiet) {
-                        if (w.killer_moves[ply][0] != m) {
-                            w.killer_moves[ply][1] = w.killer_moves[ply][0];
-                            w.killer_moves[ply][0] = m;
-                        }
+                        if (!in_singular) {
+                            if (w.killer_moves[ply][0] != m) {
+                                w.killer_moves[ply][1] = w.killer_moves[ply][0];
+                                w.killer_moves[ply][0] = m;
+                            }
 
-                        if (prev_move.de != prev_move.para) {
-                            w.counter_moves[to_u8(lado_oposto(lado))][to_u8(prev_move.de)][to_u8(prev_move.para)] = m;
+                            if (prev_move.de != prev_move.para) {
+                                w.counter_moves[to_u8(lado_oposto(lado))][to_u8(prev_move.de)][to_u8(prev_move.para)] = m;
+                            }
                         }
 
                         atualizar_hist_i32(w.history_moves[to_u8(lado)][to_u8(m.de)][to_u8(m.para)], bonus);
@@ -1570,9 +1578,9 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                     }
 
                     if (!in_singular) {
-                        tt.salvar(key, profundidade, score_to_tt(beta, ply), FlagTT::LimiteInferior, m, ply);
+                        tt.salvar(key, profundidade, score_to_tt(score, ply), FlagTT::LimiteInferior, m, ply);
                     }
-                    return beta;
+                    return score;
                 }
             }
         }
@@ -1583,11 +1591,11 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         return em_xeque ? (-VALOR_MATE + ply) : draw_value(tab);
     }
 
+    int out_score = (tt_flag == FlagTT::LimiteSuperior && pruned_any) ? alfa : best_score;
     if (!in_singular) {
-        int tt_score = (tt_flag == FlagTT::LimiteSuperior && pruned_any) ? alfa : best_score;
-        tt.salvar(key, profundidade, score_to_tt(tt_score, ply), tt_flag, best_move, ply);
+        tt.salvar(key, profundidade, score_to_tt(out_score, ply), tt_flag, best_move, ply);
     }
-    return alfa;
+    return out_score;
 }
 
 int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply) {
@@ -1627,7 +1635,7 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
 
     if (!em_xeque) {
         stand_pat = Avaliacao::avaliar(tab);
-        if (stand_pat >= beta) return beta;
+        if (stand_pat >= beta) return stand_pat;
         if (stand_pat > alfa) alfa = stand_pat;
         best_score = stand_pat;
 
@@ -1674,8 +1682,8 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
             best_score = score;
             best_move = m;
             if (score >= beta) {
-                tt.salvar(key, 0, score_to_tt(beta, ply), FlagTT::LimiteInferior, m, ply);
-                return beta;
+                tt.salvar(key, 0, score_to_tt(score, ply), FlagTT::LimiteInferior, m, ply);
+                return score;
             }
             if (score > alfa) {
                 alfa = score;
@@ -1688,9 +1696,9 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
     }
 
     FlagTT q_flag = (alfa > alfa_inicial) ? FlagTT::Exato : FlagTT::LimiteSuperior;
-    int tt_score = (q_flag == FlagTT::LimiteSuperior && pruned_any) ? alfa : best_score;
-    tt.salvar(key, 0, score_to_tt(tt_score, ply), q_flag, best_move, ply);
-    return alfa;
+    int out_score = (q_flag == FlagTT::LimiteSuperior && pruned_any) ? alfa : best_score;
+    tt.salvar(key, 0, score_to_tt(out_score, ply), q_flag, best_move, ply);
+    return out_score;
 }
 
 bool Busca::verificar_parada() {
@@ -1716,11 +1724,11 @@ bool Busca::is_draw(const SearchWorker& w, const Tabuleiro& tab, int ply) const 
     if (ptr_historico && !ptr_historico->empty()) {
         int hist_size = static_cast<int>(ptr_historico->size());
         int start = std::max(0, hist_size - 1 - static_cast<int>(tab.get_contador_regra50()));
-
         int first = hist_size - 1 - ((ply & 1) ? 1 : 2);
+        int reps_antes = 0;
         for (int i = first; i >= start; i -= 2) {
             if ((*ptr_historico)[i] == key) {
-                return true;
+                if (++reps_antes >= 2) return true;
             }
         }
     }

@@ -59,19 +59,18 @@ static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int move
     }
 
     int ply_jogo = (historico_len > 0) ? (historico_len - 1) : 0;
-    int extra_mtg = (ply_jogo < 24) ? (10 - (ply_jogo * 10) / 24) : 0;
 
     int movestogo;
     if (limites.movestogo > 0) {
         movestogo = limites.movestogo;
     }
     else if (inc == 0) {
-        movestogo = 42 + extra_mtg;
+        movestogo = 42;
         if (tempo < 30000) movestogo = 55;
         if (tempo < 10000) movestogo = 70;
     }
     else {
-        movestogo = 28 + extra_mtg;
+        movestogo = 28;
     }
 
     int reserva = (tempo > move_overhead_ms + 20) ? move_overhead_ms : (std::max)(1, tempo / 2);
@@ -84,9 +83,17 @@ static void calcular_limites_tempo(const LimitsType& limites, Cor lado, int move
     }
 
     int base = (max_disponivel / movestogo) + (inc * 3 / 4);
+
+    // Na abertura (primeiros 16 plies), gasta bem menos tempo (45% -> 100%)
+    if (limites.movestogo == 0 && ply_jogo < 16) {
+        int fator_abertura = 45 + (ply_jogo * 55) / 16;
+        base = (std::max)(1, (base * fator_abertura) / 100);
+    }
+
     soft_ms = std::clamp(base * 90 / 100, 1, max_disponivel);
-    int hard_teto = (max_disponivel > 100) ? (std::max)(soft_ms, max_disponivel * 75 / 100) : max_disponivel;
-    hard_ms = std::clamp(base * 220 / 100, soft_ms, hard_teto);
+    // Nunca arriscar 75% do relogio restante em um unico lance (max 30%)
+    int hard_teto = (max_disponivel > 100) ? (std::max)(soft_ms, max_disponivel * 30 / 100) : max_disponivel;
+    hard_ms = std::clamp(base * 200 / 100, soft_ms, hard_teto);
 }
 
 static uint64_t perft_recursivo(Tabuleiro& tab, int depth) {
@@ -375,7 +382,8 @@ void UCI::cmd_go(std::istringstream& ss) {
             soft_ms,
             this->stop_flag,
             this->historico,
-            hard_ms
+            hard_ms,
+            limites.nodes
         );
         });
 }

@@ -10,6 +10,7 @@
 #include <sstream>
 #include <vector>
 #include <optional>
+#include <cstdint>
 
 struct LimitsType {
     int wtime = 0;
@@ -17,8 +18,8 @@ struct LimitsType {
     int winc = 0;
     int binc = 0;
     int movestogo = 0;
-    int depth = 0;
-    int nodes = 0;
+    int depth = 0;    
+    uint64_t nodes = 0;
     int movetime = 0;
     bool infinite = false;
 

@@ -30,7 +30,8 @@ public:
     int get_contempt() const { return contempt_cp; }
 
     void procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int tempo_alvo_ms,
-        std::atomic<bool>& parar, const std::vector<Bitboard>& historico, int tempo_hard_ms = 0);
+        std::atomic<bool>& parar, const std::vector<Bitboard>& historico, int tempo_hard_ms = 0,
+        uint64_t max_nodes = 0);
 
     void limpar_memoria();
 
