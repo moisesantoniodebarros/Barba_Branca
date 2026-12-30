@@ -968,7 +968,7 @@ void Tabuleiro::set_peca(Casa casa, Peca peca) {
     chave_zobrist ^= Zobrist::peca_keys[to_u8(peca)][to_u8(casa)];
 }
 
-bool Tabuleiro::set_from_fen(const std::string& fen_string) {
+bool Tabuleiro::set_from_fen(const std::string& fen_string, bool silencioso) {
     try {
         limpar();
 
@@ -1054,7 +1054,7 @@ bool Tabuleiro::set_from_fen(const std::string& fen_string) {
 
         // Lado que NÃO joga não pode começar com o rei capturável
         Cor nao_joga = (lado_a_jogar == Cor::Branco) ? Cor::Preto : Cor::Branco;
-        if (casa_esta_atacada(get_casa_rei(nao_joga), lado_a_jogar)) {
+        if (!silencioso && casa_esta_atacada(get_casa_rei(nao_joga), lado_a_jogar)) {
             std::cout << "info string AVISO FEN ILEGAL: o rei do lado que nao joga ja esta em xeque!\n";
         }
 

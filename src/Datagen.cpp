@@ -255,7 +255,7 @@ namespace {
             }
             fen += (rng() & 1ULL) ? " w - - 0 1" : " b - - 0 1";
 
-            if (!tab.set_from_fen(fen)) continue;
+            if (!tab.set_from_fen(fen, true)) continue;
 
             const Cor us = tab.get_lado_a_jogar();
             const Cor them = (us == Cor::Branco) ? Cor::Preto : Cor::Branco;
@@ -313,6 +313,9 @@ namespace Datagen {
         std::atomic<uint64_t> wins_w{ 0 };
         std::atomic<uint64_t> draws{ 0 };
         std::atomic<uint64_t> wins_b{ 0 };
+        std::atomic<uint64_t> cnt_ab{ 0 };   // 24..32 pecas
+        std::atomic<uint64_t> cnt_mj{ 0 };   // 14..23 pecas
+        std::atomic<uint64_t> cnt_fin{ 0 };  // 6..13 pecas
         std::atomic<bool> done{ false };
 
         const auto t0 = std::chrono::steady_clock::now();
@@ -467,9 +470,10 @@ namespace Datagen {
                         draw_streak = 0;
                     }
 
+                    const int n_pcs = static_cast<int>(__popcnt64(tab.get_ocupadas()));
                     const bool is_capture = (best.peca_capturada != TipoPeca::NUM_TIPOS);
                     const bool is_promo = ((best.flag & MovimentoFlag::Promocao) != MovimentoFlag::Nenhum);
-                    if (!em_xeque && !is_capture && !is_promo && std::abs(score) < 25000) {
+                    if (n_pcs >= 6 && !em_xeque && !is_capture && !is_promo && std::abs(score) < 25000) {
                         if (sample_pct >= 100 || static_cast<int>(rng() % 100ULL) < sample_pct) {
                             game_buf.push_back(empacotar_posicao(tab, score, score_clamp));
                         }
@@ -500,6 +504,13 @@ namespace Datagen {
                             if (result_white > 0) wins_w.fetch_add(1, std::memory_order_relaxed);
                             else if (result_white < 0) wins_b.fetch_add(1, std::memory_order_relaxed);
                             else draws.fetch_add(1, std::memory_order_relaxed);
+
+                            for (size_t k = 0; k < to_write; ++k) {
+                                uint8_t pc = game_buf[k].piece_count;
+                                if (pc >= 24)      cnt_ab.fetch_add(1, std::memory_order_relaxed);
+                                else if (pc >= 14) cnt_mj.fetch_add(1, std::memory_order_relaxed);
+                                else               cnt_fin.fetch_add(1, std::memory_order_relaxed);
+                            }
 
                             if (cur - last_flush >= 50000) {
                                 std::fflush(fout);
@@ -544,12 +555,19 @@ namespace Datagen {
 
         std::fflush(fout);
         std::fclose(fout);
-
+        
         double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        std::cout << "\n[Datagen CONCLUIDO] " << total_pos.load() << " posicoes ("
-            << (total_pos.load() * sizeof(SelfPlayEntry) / (1024.0 * 1024.0)) << " MiB) em "
+        uint64_t tot = total_pos.load();
+        double p_ab = tot ? (100.0 * cnt_ab.load() / tot) : 0.0;
+        double p_mj = tot ? (100.0 * cnt_mj.load() / tot) : 0.0;
+        double p_fn = tot ? (100.0 * cnt_fin.load() / tot) : 0.0;
+        std::cout << "\n[Datagen CONCLUIDO] " << tot << " posicoes ("
+            << (tot * sizeof(SelfPlayEntry) / (1024.0 * 1024.0)) << " MiB) em "
             << std::fixed << std::setprecision(2) << (elapsed / 60.0) << " min -> "
-            << cfg.output_path << std::endl;
+            << cfg.output_path << "\n"
+            << "[Fases 6-32p] AB(24-32p): " << std::setprecision(1) << p_ab
+            << "% | MJ(14-23p): " << p_mj
+            << "% | FIN(6-13p): " << p_fn << "%" << std::endl;
     }
 
 } // namespace Datagen

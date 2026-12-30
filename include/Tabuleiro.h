@@ -27,7 +27,7 @@ public:
     Tabuleiro& operator=(Tabuleiro&& other) noexcept = default;
     ~Tabuleiro() = default;
 
-    bool set_from_fen(const std::string& fen_string);
+    bool set_from_fen(const std::string& fen_string, bool silencioso = false);
     std::string gerar_fen() const;
 
     Cor get_lado_a_jogar() const;
