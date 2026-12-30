@@ -455,6 +455,11 @@ int main(int argc, char* argv[]) {
         else if (arg == "--hash" && i + 1 < argc) dg_cfg.hash_mb_per_thread = std::stoull(argv[++i]);
         else if (arg == "--seed" && i + 1 < argc) dg_cfg.seed = std::stoull(argv[++i]);
         else if (arg == "--sample-pct" && i + 1 < argc) dg_cfg.sample_pct = std::stoi(argv[++i]);
+        else if (arg == "--depth" && i + 1 < argc) dg_cfg.max_depth = std::stoi(argv[++i]);
+        else if (arg == "--endgame-pct" && i + 1 < argc) dg_cfg.endgame_pct = std::stoi(argv[++i]);
+        else if (arg == "--book-pct" && i + 1 < argc) dg_cfg.book_pct = std::stoi(argv[++i]);
+        else if (arg == "--clamp" && i + 1 < argc) dg_cfg.score_clamp = std::stoi(argv[++i]);
+        else if (arg == "--book" && i + 1 < argc) dg_cfg.book_path = argv[++i];
         else if (arg == "--out" && i + 1 < argc) dg_cfg.output_path = argv[++i];
     }
 

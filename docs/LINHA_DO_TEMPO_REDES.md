@@ -1,43 +1,54 @@
 ﻿# Linha do Tempo & Linhagem das Redes NNUE — BarbaBranca
 
 ## Convenção de Nomenclatura (a partir da `v8.5`)
-- **Alterações pontuais em C++:** `v8.5`, `v8.6`, `v8.7`...
-- **Alterações na rede NNUE:** `rede2`, `rede3`, `rede4`...
-- **Nome interno combinado:** `v8.5_1536_rede2` *(ex.: `v8.5_1536_rede2_best`)*
-- **Executável Lichess:** `BarbaBranca-v8.5.<N>-win-x64-avx2.exe` *(ex.: `v8.5_1536_rede2` → `BarbaBranca-v8.5.2-win-x64-avx2.exe`; `v8.5_1536_rede4` → `BarbaBranca-v8.5.4-win-x64-avx2.exe`)*
+- **Alterações pontuais em C++:** `v8.5`, `v8.6`, `v9.0`, `v9.1`, `v9.2`...
+- **Alterações na rede NNUE:** `rede1`, `rede2`, `rede3`...
+- **Nome interno combinado:** `v9.2_1024_rede1` *(ex.: `v8.5_1536_rede2_best`, `v9.0_1024_rede1`)*
+- **Executável Lichess:** `BarbaBranca-v9.2.1-win-x64-avx2.exe` *(ex.: `v9.0_1024_rede1` → `BarbaBranca-v9.0.1-win-x64-avx2.exe`; `v9.2_1024_rede1` → `BarbaBranca-v9.2.1-win-x64-avx2.exe`)*
 
 ---
 
 ## Ranking Geral Consolidado — BarbaBranca *(Mais Forte → Mais Fraca)*
 
-*(Ancorado em **`Barba_Branca_v8.4_1536_rede1_best2.1 = 2658`** [Lichess Blitz]. Os valores da coluna **Elo Relativo** seguem as diferenças medidas em cadeia no `cutechess-cli` `5+0.1`; a coluna **Lichess Real** registra o rating efetivamente atingido no pool do Lichess, que naturalmente comprime um pouco as distâncias em relação ao self-play `5+0.1`.)*
+*(Ancorado em **`Barba_Branca_v8.4_1536_rede1_best2.1 = 2658`** [Lichess Blitz]. Os valores da coluna **Elo Relativo** seguem as diferenças medidas em cadeia no `cutechess-cli` [`5+0.1` até `v8.6`; `UHO_4060_v4.epd` `5+0.1` / `15+0.1` a partir da `v9.0`]; a coluna **Lichess Real** registra o rating efetivamente atingido no pool do Lichess, que naturalmente comprime as distâncias em relação ao self-play.)*
 
 | Pos. | Motor / Rede | Arquitetura / Destaque | Referência (`cutechess-cli`) | Δ Elo vs `v8.4` | Elo Relativo *(Ref. 2658)* | Lichess Real | Status |
 | :---: | :--- | :--- | :--- | :---: | :---: | :---: | :--- |
-| **1º** | **`v8.5_1536_rede2_best`** *(Ép. 2)* | **`16KB-HM + 1536×2 + 8OB`** *(FT 30M Self-Play Eval+WDL)* | **`102 - 84 - 314` vs `v8.5_rede1`** (`+12,5`, LOS `90,7%`) | **`+12,5`** | **`~2671`** | *a estrear* | **CAMPEÃ ATUAL** (`v8.5.2`) |
-| **2º** | **`v8.4_1536_rede1_best2.1`** | `16KB-HM + 1536×2 + 8OB` + *Opening Variety* + Fix SMP `quiesce` | `20 - 16 - 84` vs `v8.3` (`+11,6`, LOS `74,8%`) | **`0,0`** *(Ref.)* | **`2658`** | **`2658`** | **Âncora Oficial** |
-| **3º** | **`v8.5_1536_rede1_best2.1`** | Mesma busca UCI da `v8.4` + módulo `Datagen` C++ + Linux | `120 - 98 - 282` vs `v8.5_rede2` (`+15,3`, LOS `93,2%`) | `~0,0` | **`~2658`** | — | Base de teste `v8.5` |
-| **4º** | **`v8.5_1536_rede2`** *(Ép. 8)* | `16KB-HM + 1536×2 + 8OB` *(30M Self-Play, leve overfitting)* | `108 - 108 - 284` vs `v8.4` (`0,0`) / `-15,3` vs `v8.5_rede1` | `-7,6` *(média 1000j)* | **`~2650`** | — | Superada pela Época 2 |
-| **5º** | **`v8.3_1536_rede1_best2.1`** | Empates Técnicos + *50-Move* + TT Eval + NMP Verif + Hist | `98 - 62 - 340` vs `v8.2` (`+25,1`, LOS `99,8%`) | `-11,6` | **`~2646`** | **`2648`** *(final 2635)* | Validada |
-| **6º** | **`v8.2_1536_rede1_best2.1`** | Quiet SEE + Double Ext + LMR `tt_capture` + History Aging | `106 - 61 - 333` vs `v8.1` (`+31,4`, LOS `100,0%`) | `-36,7` | **`~2621`** | `2597`* | Validada *(1,7 MNPS)* |
-| **7º** | **`v8.1_1536_rede1_best2.1`** | TT Buckets 4 entradas (64 B) + `tt.prefetch()` | `99 - 85 - 316` vs `v8.0` (`+9,7`, LOS `84,9%`) | `-68,1` | **`~2590`** | — | Validada |
-| **8º** | **`v8.0_1536_rede1_best2.1`** | Pilha Circular + Update Fundido AVX2 (`771 kNPS`) | `163 - 70 - 267` vs `v7.2` (`+65,4`, LOS `100,0%`) | `-77,8` | **`~2580`** | **`2624`** *(30j)* | Marco v8.0 |
-| **9º** | `v8_1536_ft40m_b0_best` | Lichess HF v1 (40M quietas) + patch Bucket 0 | `61 - 80 - 151` vs `v8.0` (`-22,6`, LOS `5,5%`) | `-100,4` | **`~2558`** | — | Descartada (viés `-55 cp`) |
-| **10º** | `v8_1536_rede1_best2` *(pré-pilha)* | 1ª rede `v8` (`16KB-HM + 1536×2 + 8OB`, `495 kNPS`) | `144 - 91 - 265` vs `v7.2` (`+37,0`, LOS `100,0%`) | `-106,2` | **`~2552`** | — | Base pré-Passo A |
-| **11º** | `v8_1536_rede1_ft40m` | Lichess HF v1 (40M quietas, sem mates) | `32 - 57 - 110` vs `v8.0` (`-43,9`, LOS `0,4%`) | `-121,7` | **`~2536`** | — | Descartada (`28` mates) |
-| **12º** | **`v7.2`** (`v7_1024_f6_best`) | `64KB + 1024×2 SCReLU + 4OB` + Stack Heap + `inc=0` | `91 - 83 - 326` vs `v7.1` (`+5,6`, LOS `72,8%`) | `-143,2` | **`~2515`** | **`2587`** | Campeã da série v7 |
-| **13º** | **`v7.1`** (`v7_1024_f6_best`) | MovePicker estágios + ContHist + CapHist + ProbCut + SE | `147 - 61 - 292` vs `v7.0` (`+60,4`, LOS `100,0%`) | `-148,8` | **`~2509`** | **`2536`** | Marco busca v7 |
-| **14º** | **`v7.0`** (`v7_1024_f6_best`) | `49152 (+768) → 1024×2 SCReLU → 4OB` + Mágicos `constexpr` | `126 - 38 - 136` vs `v6_fac1.2` (`+105,0`, LOS `100%`) | `-209,2` | **`~2449`** | **`2501`** | Base `dev-v7` |
-| **15º** | `v7_1024_e2_best` (`v7.0`) | Mesma `v7.0` (sem patch Bucket 0 de finais) | `82 - 109 - 309` vs `f6_best` (`-18,8`, LOS `2,5%`) | `-228,0` | **`~2430`** | — | Vice-campeã v7 |
-| **16º** | `v8_1536_rede1_ft40m_v3` | Lichess HF v3 (sem filtro de capturas) | `17 - 73 - 40` vs `v8.0` (`-160,1`, LOS `0,0%`) | `-237,9` | **`~2420`** | — | Descartada (ruído trocas) |
-| **17º** | `v8_1536_rede1_best1` *(Ép. 1)* | 1ª época crua da `v8` | `72 - 220 - 208` vs `v7.2` (`-106,0`, LOS `0,0%`) | `-249,2` | **`~2409`** | — | Checkpoint inicial |
-| **18º** | **`v6_fac1.2`** *(Release Pública)* | `49152 (+768) → 1024 CReLU` + Lazy SMP + Standalone | Referência `master` (`-105,0` vs `v7.0`) | `-314,2` | **`~2344`** | **`2498`** | Release `master` (congelada) |
+| **1º** | **`v9.2_1024_rede1`** *(Ép. 14)* | **`v9` Deep (`25,3 MB`) + EBF/Podas + RFP/LMP/LMR + SEE QSearch** | **`102 - 81 - 177` vs `v9.1.1`** (`+20,3 ± 25,6`, LOS `94,0%`, UHO `15+0.1`) | **`~+137,6`** | **`~2796`** | *a estrear* | **CAMPEÃ ATUAL** (`v9.2.1`) |
+| **2º** | **`v9.1.1_1024_rede1`** | `v9.1` + ajuste TM meio-jogo (`85LL` em `limite_suave`) | *Transitivo via `v9.2-beta`: `+18,4` vs `v9.1` e `-9,7` vs `v9.1.1` (~`+21`)* | `~+117,3` | **`~2775`** | **`2653`** *(testes)* | Validada |
+| **3º** | **`v9.1_1024_rede1`** | Fix `is_draw` 3-fold + `K+B+RP` + Fail-Soft + `rule50>20` + TM abertura + `go nodes` | **`96 - 75 - 189` vs `v9.0_rede1`** (`+20,3 ± 24,7`, LOS `94,6%`, UHO `15+0.1`) | **`+96,3`** | **`~2754`** | — | Marco busca `v9.1` |
+| **4º** | **`v9.0_1024_rede1`** *(Ép. 14)* | **1ª Rede Profunda `v9`** (`16KB-HM → 1024×2 → PW → L1(16) → L2(32) → 1`) | **`144 - 113 - 243` vs `v8.6_rede3.1`** (`+21,6 ± 21,8`, LOS `97,3%`, UHO) | **`+76,0`** | **`~2734`** | **`2680`** *(pico)* | Campeã rede `v9` |
+| **5º** | `v9.0_1024_rede3` *(Ép. 9 / 14)* | `MSE + wdl_scale=2.5 + cp_weight=0.02` *(1.220j agregado)* | `+5,6` (500j) / `-2,1` (500j) / `-24,6` (99j) / `-20,1` (121j) vs `rede1` | `+73,4` | **`~2731`** | — | Empate téc. vs `rede1` |
+| **6º** | **`v8.6_1536_rede4_best`** *(Ép. 9)* | `16KB-HM + 1536×2 + 8OB` (`60M` SP + `v5`) | `+18,1` e `-8,0` → média `~+6,3` em 1000j vs `v8.6_rede3.1` | `+60,7` | **`~2719`** | — | Campeã `v8` |
+| **7º** | **`v9.0_1024_rede1_best`** *(Ép. 9)* | Menor `SP-Val` da `v9.0_rede1` | `+6,3` em `aberturas.pgn` (`85-76-339`) e UHO (`139-130-231`) vs `3.1` | `+60,7` | **`~2719`** | — | Superada pela Ép. 14 |
+| **8º** | **`v8.6_1536_rede4.1_best`** *(Ép. 13)* | `16KB-HM + 1536×2 + 8OB` | `193 - 178 - 629` em 1000j vs `v8.6_rede3.1` (`+5,2 ± 13,1`, LOS `78,2%`) | `+59,6` | **`~2718`** | — | Validada |
+| **9º** | **`v8.6_1536_rede3.1_best`** | `16KB-HM + 1536×2 + 8OB` (`lote4..5` + `v5`) + `Contempt` UCI | **`130 - 70 - 300` vs `rede2_best`** (`+41,9 ± 19,2`, LOS `100,0%`) | **`+54,4`** | **`~2712`** | **`2680`** *(pico)* | Marco `v8.6` |
+| **10º** | **`v8.5_1536_rede2_best`** *(Ép. 2)* | `16KB-HM + 1536×2 + 8OB` *(FT 30M Self-Play Eval+WDL)* | **`102 - 84 - 314` vs `v8.5_rede1`** (`+12,5`, LOS `90,7%`) | **`+12,5`** | **`~2671`** | **`2669`** | 1ª rede Self-Play |
+| **11º** | **`v8.4_1536_rede1_best2.1`** | `16KB-HM + 1536×2 + 8OB` + *Opening Variety* + Fix SMP `quiesce` | `20 - 16 - 84` vs `v8.3` (`+11,6`, LOS `74,8%`) | **`0,0`** *(Ref.)* | **`2658`** | **`2658`** | **Âncora Oficial** |
+| **12º** | **`v8.5_1536_rede1_best2.1`** | Mesma busca UCI da `v8.4` + módulo `Datagen` C++ + Linux | `120 - 98 - 282` vs `v8.5_rede2` (`+15,3`, LOS `93,2%`) | `~0,0` | **`~2658`** | — | Base de teste `v8.5` |
+| **13º** | **`v8.5_1536_rede2`** *(Ép. 8)* | `16KB-HM + 1536×2 + 8OB` *(30M Self-Play, leve overfitting)* | `108 - 108 - 284` vs `v8.4` (`0,0`) / `-15,3` vs `v8.5_rede1` | `-7,6` *(média 1000j)* | **`~2650`** | — | Superada pela Época 2 |
+| **14º** | **`v8.3_1536_rede1_best2.1`** | Empates Técnicos + *50-Move* + TT Eval + NMP Verif + Hist | `98 - 62 - 340` vs `v8.2` (`+25,1`, LOS `99,8%`) | `-11,6` | **`~2646`** | **`2648`** *(final 2635)* | Validada |
+| **15º** | **`v8.2_1536_rede1_best2.1`** | Quiet SEE + Double Ext + LMR `tt_capture` + History Aging | `106 - 61 - 333` vs `v8.1` (`+31,4`, LOS `100,0%`) | `-36,7` | **`~2621`** | `2597`* | Validada *(1,7 MNPS)* |
+| **16º** | `v9.0_1024_rede2` *(BCE)* | `BCE puro + cp_weight=0.0 + wdl_scale=4.0` | `36 - 111 - 84` vs `v9.0_rede1` (`-117,0 ± 36,6`, LOS `0,0%`) | `-41,0` | **`~2617`** | — | Descartada (escala WDL) |
+| **17º** | `v8.6_1536_rede4.3_best` | 100% autoral `60M` SP *(sem `v5` e sem livro de aberturas)* | `50 - 206 - 244` vs `v8.6_rede3.1` (`-112,1`) | `-57,7` | **`~2600`** | — | Experimento autoral |
+| **18º** | **`v8.1_1536_rede1_best2.1`** | TT Buckets 4 entradas (64 B) + `tt.prefetch()` | `99 - 85 - 316` vs `v8.0` (`+9,7`, LOS `84,9%`) | `-68,1` | **`~2590`** | — | Validada |
+| **19º** | **`v8.0_1536_rede1_best2.1`** | Pilha Circular + Update Fundido AVX2 (`771 kNPS`) | `163 - 70 - 267` vs `v7.2` (`+65,4`, LOS `100,0%`) | `-77,8` | **`~2580`** | **`2624`** *(30j)* | Marco v8.0 |
+| **20º** | `v8_1536_ft40m_b0_best` | Lichess HF v1 (40M quietas) + patch Bucket 0 | `61 - 80 - 151` vs `v8.0` (`-22,6`, LOS `5,5%`) | `-100,4` | **`~2558`** | — | Descartada (viés `-55 cp`) |
+| **21º** | `v8_1536_rede1_best2` *(pré-pilha)* | 1ª rede `v8` (`16KB-HM + 1536×2 + 8OB`, `495 kNPS`) | `144 - 91 - 265` vs `v7.2` (`+37,0`, LOS `100,0%`) | `-106,2` | **`~2552`** | — | Base pré-Passo A |
+| **22º** | `v8_1536_rede1_ft40m` | Lichess HF v1 (40M quietas, sem mates) | `32 - 57 - 110` vs `v8.0` (`-43,9`, LOS `0,4%`) | `-121,7` | **`~2536`** | — | Descartada (`28` mates) |
+| **23º** | **`v7.2`** (`v7_1024_f6_best`) | `64KB + 1024×2 SCReLU + 4OB` + Stack Heap + `inc=0` | `91 - 83 - 326` vs `v7.1` (`+5,6`, LOS `72,8%`) | `-143,2` | **`~2515`** | **`2587`** | Campeã da série v7 |
+| **24º** | **`v7.1`** (`v7_1024_f6_best`) | MovePicker estágios + ContHist + CapHist + ProbCut + SE | `147 - 61 - 292` vs `v7.0` (`+60,4`, LOS `100,0%`) | `-148,8` | **`~2509`** | **`2536`** | Marco busca v7 |
+| **25º** | **`v7.0`** (`v7_1024_f6_best`) | `49152 (+768) → 1024×2 SCReLU → 4OB` + Mágicos `constexpr` | `126 - 38 - 136` vs `v6_fac1.2` (`+105,0`, LOS `100%`) | `-209,2` | **`~2449`** | **`2501`** | Base `dev-v7` |
+| **26º** | `v7_1024_e2_best` (`v7.0`) | Mesma `v7.0` (sem patch Bucket 0 de finais) | `82 - 109 - 309` vs `f6_best` (`-18,8`, LOS `2,5%`) | `-228,0` | **`~2430`** | — | Vice-campeã v7 |
+| **27º** | `v8_1536_rede1_ft40m_v3` | Lichess HF v3 (sem filtro de capturas) | `17 - 73 - 40` vs `v8.0` (`-160,1`, LOS `0,0%`) | `-237,9` | **`~2420`** | — | Descartada (ruído trocas) |
+| **28º** | `v8_1536_rede1_best1` *(Ép. 1)* | 1ª época crua da `v8` | `72 - 220 - 208` vs `v7.2` (`-106,0`, LOS `0,0%`) | `-249,2` | **`~2409`** | — | Checkpoint inicial |
+| **29º** | **`v6_fac1.2`** *(Release Pública)* | `49152 (+768) → 1024 CReLU` + Lazy SMP + Standalone | Referência `master` (`-105,0` vs `v7.0`) | `-314,2` | **`~2344`** | **`2498`** | Release `master` (congelada) |
 
 *\*Nota: na `v8.2` no Lichess, o rating temporário de `2597` foi afetado pelo `offer_draw_score: 10` antes de ser desativado.*
 
 ---
 
-## Resumo Comparativo Cronológico (Gerações v3 → v8.5.2)
+## Resumo Comparativo Cronológico (Gerações v3 → v9.2.1)
 
 | Versão | Arquitetura | Dataset Origem | Script de Treino | MAE Validação | Benchmark Motor / Elo |
 |---|---|---|---|---|---|
@@ -62,13 +73,16 @@
 | `Motor v8.2` (Quiet SEE + Double Ext + LMR + Aging) | Mesma `v8_1536_rede1_best2` (multi-rede v3..v8) | — | — | `75,73` / `86,38 cp` | **106 - 61 - 333** vs `v8.1` (**+31,4 ± 17,5 Elo**, LOS `100,0%`, `~+106,5` vs `v7.2`); Kiwipete **`371.172` nós (`551 ms`, `-36,3%` nós)**; Lichess `1,7 MNPS` / `Depth 35` |
 | `Motor v8.3` (Empates Técnicos + TT Eval + NMP Verif + Hist) | Mesma `v8_1536_rede1_best2` (multi-rede v3..v8) | — | — | `75,73` / `86,38 cp` | **98 - 62 - 340** vs `v8.2` (**+25,1 ± 17,2 Elo**, LOS `99,8%`, `~+131,6` vs `v7.2`); Kiwipete `453.641` nós (`661 ms`); Lichess **`2648`** *(final 2635)* |
 | `Motor v8.4` (*Opening Variety* + Fix SMP `quiesce` + Lance Único) | Mesma `v8_1536_rede1_best2` (multi-rede v3..v8) | — | — | `75,73` / `86,38 cp` | **20 - 16 - 84** vs `v8.3` (**+11,6 ± 34,1 Elo**, LOS `74,8%`); `Threads=2` **`1,33 MNPS`** (`+25–40%` NPS); Lichess **`2658`** Blitz |
-| **`Motor v8.5.2` (`v8.5_1536_rede2_best`)** | **12288 (`16KB-HM`) (+768) → 1536x2 SCReLU → 8 buckets** (`0x77332214`) | **`30M` Self-Play C++ (`lote1..3.dat`, Eval+WDL)** sobre `rede1_best2` | `treinar_colab_barba_branca_v8_selfplay.py` | **`SP-Val 0,04358`** (`49,11 cp`) / `FIN 86,22 cp` / `mate 359 cp` | **CAMPEÃ ATUAL**: **102 - 84 - 314** vs `v8.5_rede1` (**+12,5 ± 18,6 Elo**, LOS `90,7%`; **`~+155,7 Elo` acumulados sobre `v7.2`**, est. **`~2671`**) |
+| `Motor v8.5.2` (`v8.5_1536_rede2_best`) | `12288 (16KB-HM) → 1536×2 SCReLU → 8OB` (`0x77332214`) | `30M` Self-Play C++ (`lote1..3.dat`) sobre `rede1_best2` | `treinar_colab_barba_branca_v8_selfplay.py` | `SP-Val 0,04358` (`49,11 cp`) | **102 - 84 - 314** vs `v8.5_rede1` (**+12,5 ± 18,6 Elo**, LOS `90,7%`); Lichess **`2669`** |
+| `Motor v8.6` (`v8.6_1536_rede3.1_best`) | `12288 (16KB-HM) → 1536×2 SCReLU → 8OB` (`0x77332214`) + `Contempt` | `lote4..5` (`30M`) + `v5` (`56M`) | `treinar_colab_barba_branca_v8_selfplay.py` | — | **130 - 70 - 300** vs `rede2_best` (**+41,9 ± 19,2 Elo**, LOS `100,0%`); Lichess pico **`2680`** |
+| `Motor v9.0` (`v9.0_1024_rede1` Ép. 14) | **Geração 6 Deep (`0x77332215`, `25,3 MB`)**: `12288 → 1024×2 → PW → L1(16) → L2(32) → 1` (`8OB`) | `60M` SP (`lote4..7`) + `56M` `v5` = **`115,7M` pos** | `treinar_colab_barba_branca_v9.py` | `SP-Val 47,96 cp` / `SEM_MATE 72,77 cp` / `GLOBAL 80,10 cp` | **144 - 113 - 243** vs `v8.6_rede3.1` (**+21,6 ± 21,8 Elo**, LOS `97,3%`, UHO); `+22,5%` NPS (`497 kNPS` Kiwipete); est. **`~2734`** |
+| `Motor v9.1` (`v9.1_1024_rede1`) | Mesma `v9.0_1024_rede1` + Fix `is_draw` 3-fold + `K+B+RP` + Fail-Soft + `rule50>20` + TM abertura + `go nodes` | — | — | `72,77` / `80,10 cp` | **96 - 75 - 189** vs `v9.0_1024_rede1` (**+20,3 ± 24,7 Elo**, LOS `94,6%`, 360j UHO `15+0.1`); est. **`~2754`** |
+| `Motor v9.1.1` (`v9.1.1_1024_rede1`) | Mesma `v9.1` + ajuste TM meio-jogo (`85LL` em `limite_suave`) | — | — | `72,77` / `80,10 cp` | Ganho transitivo `~+21 Elo` vs `v9.1`; est. **`~2775`** |
+| **`Motor v9.2` (`v9.2_1024_rede1`)** | **Mesma `v9.0_1024_rede1` + Redução EBF (RFP/LMP/Futility/History/LMR) + `root_depth` + `ProbCut` guard + `SEE` QSearch** | — | — | `72,77` / `80,10 cp` | **CAMPEÃ ATUAL**: **102 - 81 - 177** vs `v9.1.1` (**+20,3 ± 25,6 Elo**, LOS `94,0%`, 360j UHO `15+0.1`); `startpos depth 18`: `2,30M → 818k` nós (`-64%` nós / `1,15s`); est. **`~2796`** |
 
 ---
 
-## Evolução Consolidada da Série `v8` (Base: `v7.2 = 2587` Lichess Blitz)
-
-*(Todas as versões `v8` usam a arquitetura Geração 5 — `16 King Buckets (HM) × 768 = 12.288 (+768) → 1536×2 SCReLU → 8 Output Buckets`, `Magic = 0x77332214`, `37.800.996` bytes, `QA=255`, `QB=256`, `Scale=100`; matches no `cutechess-cli` em `5+0.1`.)*
+## Evolução Consolidada das Séries `v8` → `v9` (Base: `v7.2 = 2587` Lichess Blitz)
 
 | Versão | Adversário | Jogos | Placar (`V - D - E`) | Brancas / Pretas | Δ Elo no Match | LOS | Acumulado vs `v7.2` |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -78,9 +92,14 @@
 | `v8.2` *(Busca)* | vs `v8.1` (`-repeat`) | 500 | `106 - 61 - 333` (`54,5%`) | `59,6%` / `49,4%` | **`+31,4 ± 17,5`** | **`100,0%`** | **`+106,5`** |
 | `v8.3` *(Finais+Busca)* | vs `v8.2` (`-repeat`) | 500 | `98 - 62 - 340` (`53,6%`) | `59,6%` / `47,6%` | **`+25,1 ± 17,2`** | **`99,8%`** | **`+131,6`** |
 | `v8.4` *(Fix SMP + OV)* | vs `v8.3` (`-repeat`) | 120 | `20 - 16 - 84` (`51,7%`) | `51,7%` / `51,6%` | **`+11,6 ± 34,1`** | **`74,8%`** | **`+143,2`** |
-| **`v8.5.2` (`rede2_best`)** | vs `v8.5_rede1` (`-repeat`) | **500** | **`102 - 84 - 314` (`51,8%`)** | **`58,0%` / `45,6%`** | **`+12,5 ± 18,6`** | **`90,7%`** | **`+155,7`** |
+| `v8.5.2` (`rede2_best`) | vs `v8.5_rede1` (`-repeat`) | 500 | `102 - 84 - 314` (`51,8%`) | `58,0%` / `45,6%` | **`+12,5 ± 18,6`** | **`90,7%`** | **`+155,7`** |
+| `v8.6` (`rede3.1_best`) | vs `rede2_best` (`-repeat`) | 500 | `130 - 70 - 300` (`56,0%`) | — | **`+41,9 ± 19,2`** | **`100,0%`** | **`+197,6`** |
+| `v9.0` (`rede1` Ép. 14) | vs `v8.6_rede3.1` (UHO) | 500 | `144 - 113 - 243` (`53,1%`) | — | **`+21,6 ± 21,8`** | **`97,3%`** | **`+219,2`** |
+| `v9.1` *(3-fold + Fail-Soft + TM)* | vs `v9.0_rede1` (UHO `15+0.1`) | 360 | `96 - 75 - 189` (`52,9%`) | `72,8%` / `33,1%` | **`+20,3 ± 24,7`** | **`94,6%`** | **`+239,5`** |
+| `v9.1.1` *(TM `85LL`)* | *transitivo via `v9.2-beta`* | 360×2 | `+18,4` vs `v9.1` / `-9,7` vs `v9.1.1` | — | **`~+21,0`** *(est.)* | — | **`~+260,5`** |
+| **`v9.2` *(EBF / Podas)*** | vs `v9.1.1` (UHO `15+0.1`) | **360** | **`102 - 81 - 177` (`52,9%`)** | **`73,3%` / `32,5%`** | **`+20,3 ± 25,6`** | **`94,0%`** | **`~+280,8`** |
 
-### Experimentos `v8` Testados e Descartados / Superados (Registro Técnico)
+### Experimentos `v8` e `v9` Testados e Descartados / Superados (Registro Técnico)
 
 | Experimento | Match / Teste | Resultado | Motivo da Remoção / Descarte |
 | :--- | :---: | :---: | :--- |
@@ -92,6 +111,12 @@
 | *Lazy Accumulator* (sem `static_eval` na TT) | Kiwipete `depth 14` | `522.486` nós (`728 ms` vs `738 ms`) | Ganho de NPS ~`1%` não compensou a complexidade; revertido para manter update fundido direto |
 | `v8.4` *(beta: Node-Based Time + `ch4` + `CapHist` LMR)* | vs `v8.3` (161j / 177j) | `-15,1` e `-21,6 Elo` (`LOS 5,8%`) | No PVS+LMR o lance nº 1 concentra `75–90%` dos nós → fórmula cortou tempo para `~38%` do soft-time + `ch4` pesou cache/escala; revertidos na `v8.4` final |
 | `v8.5_1536_rede2` *(Época 8 Self-Play)* | vs `v8.4` / `v8.5_rede1` (1000j) | `0,0` e `-15,3 Elo` (média `-7,6`) | Overfitting nas épocas 3→8 (`SP-Val` subiu de `0,04358 → 0,04410`); superada em `+27,8 Elo` pela Época 2 (`rede2_best`) |
+| `v8.6_1536_rede4.3_best` *(100% autoral `60M`)* | vs `v8.6_rede3.1` (500j) | `50 - 206 - 244` (`-112,1 Elo`) | Treino do zero sem livro de aberturas reais e sem finais 6–10p (`lote4..7` rasos a 2500 nós) |
+| `Contempt` alto (`25–45 cp`) | Lichess | Sacrifícios ruins / recusas de empates mortos | Mantido em `default 0` |
+| `v9.0_1024_rede2` *(BCE + `cp_weight=0.0` + `K=4.0`)* | vs `v9.0_rede1` (231j UHO) | `36 - 111 - 84` (`-117,0 ± 36,6`, LOS `0,0%`) | `K_empirico_SP = 1,40` vs `K=4,0` sem âncora `cp_weight` descalibrou escala vs `v5` (`SP-Val MAE 48 → 83 cp`, `validador 80,1 → 89,7 cp`) |
+| `v9.0_1024_rede3` *(MSE + `K=2.5` + `cp_weight=0.02`)* | vs `v9.0_rede1` (1.220j total) | `+5,6` / `-2,1` / `-24,6` / `-20,1` *(média `-2,6`)* | Empate técnico (`validador = 80,10 cp`); confirmou teto dos dados antigos (`lote4..7`); mantida receita original da `rede1` |
+| `v9.2-beta1` *(Check Ext só `profundidade > 0` + LMR `>= 2`)* | vs `v9.1` (31j) | `4 - 10 - 17` (`-68,1`, parada) | `profundidade > 0` desligou extensão de xeques na fronteira (`depth 1 → 0`), cegando táticas; revertido |
+| `v9.3` *(Staged Move Generation c/ gerador legal)* | `startpos depth 18` | `708k → 506k NPS` (`-28%`, `1,15s → 2,09s`) | Gerador 100% legal recalculou `calcular_cravadas` e *magic bitboards* 2×/nó (`gerar_capturas` + `gerar_quietos`); descartada |
 
 ---
 
@@ -242,69 +267,98 @@
   - Kiwipete `go depth 14`: **`371.172` nós em `551 ms`** (`-36,3%` nós vs `v8.1`, `674 kNPS`).
   - `Threads=2` (`go movetime 1000`): **`1,40 MNPS`** (`depth 15` em `228 ms`, `depth 17` em `789 ms`). Em partida real no Lichess (`bggwl3fj`) atingiu **`1,7 MNPS` e `Depth 35`** em final de bispo.
   - Match `v8.2` vs `v8.1` (500j `5+0.1`, `-repeat`): **`106 - 61 - 333 [54,5%]`** → **`+31,4 ± 17,5 Elo`** (`LOS 100,0%`, `0` timeouts, `0` mates sofridos; **`~+106,5 Elo` sobre `v7.2`**).
-  - Nota Lichess (`config.yml`): ativar `offer_draw_enabled: true` (`score: 10`) reduziu temporariamente o rating (`2624 → 2597` por empates fáceis contra bots mais fracos devido ao viés de `-26 cp` da `best2`); ajustado para `offer_draw_score: 0`, `offer_draw_for_egtb_zero: true`, `offer_draw_pieces: 5` (aceitando apenas empates teóricos Syzygy como `KB vs KB` de cores opostas / `KR+P vs KR`).
 
 ---
 
 ### Motor `v8.3` — Empates Técnicos, *50-Move Scaling*, TT Eval Refine, NMP Verif & Histórico Moderno (22/12/2026)
 - **Rede principal:** `v8_1536_rede1_best2` embutida.
 - **Novidades C++ (`Avaliacao.cpp`, `Busca.cpp`, `UCI.cpp`):**
-  - `ajustar_eval_nnue_finais()` em `Avaliacao.cpp` (mantendo `tab.avaliar_nnue()` puro para `--test`):
-    - Escala suave da Regra dos 50 Lances: `eval * (200 - rule50) / 200`.
-    - Empates técnicos sem peões do lado com vantagem: `KB/KN/KNN` → `eval / 16`; `KR vs menor/torre` → `eval / 4`.
-    - Finais puros de Bispos de Cores Opostas (diferença `<= 2` peões): escala `5 / 8`.
-  - Refinamento de `eval` pelos bounds da TT (`Exato`, `LimiteInferior`, `LimiteSuperior`) usado em `Razoring`, `RFP`, `NMP` e `ProbCut`.
-  - Busca de verificação de `NMP` em `depth >= 12` contra *zugzwang* em finais profundos.
-  - Bônus de histórico moderno `min(300 * depth - 250, 2000)` + malus simétrico `-bonus`.
+  - `ajustar_eval_nnue_finais()` em `Avaliacao.cpp`: escala da Regra dos 50 Lances, empates técnicos sem peões (`KB/KN/KNN`, `KR vs menor/torre`), Bispos de Cores Opostas puros (`5/8`).
+  - Refinamento de `eval` pelos bounds da TT, verificação de `NMP` em `depth >= 12` contra *zugzwang*, bônus de histórico moderno `min(300 * depth - 250, 2000)` + malus simétrico.
 - **Benchmarks, Match & Lichess `v8.3`:**
-  - Kiwipete `go depth 14`: **`453.641` nós em `661 ms`** (`686 kNPS`). `KR vs KR (rule50=60)` avaliado em `0 cp` exatos.
-  - Match `v8.3` vs `v8.2` (500j `5+0.1`, `-repeat`): **`98 - 62 - 340 [53,6%]`** → **`+25,1 ± 17,2 Elo`** (`LOS 99,8%`, Brancas `70 - 22 - 158 [59,6%]`, `0` timeouts, `0` mates sofridos; **`~+131,6 Elo` sobre `v7.2`**).
-  - Lichess (`@BarbaBrancaBot`, `Threads=2`, `Hash=256`): atingiu pico de **`2648`** Blitz (encerrada em `2635`).
+  - Kiwipete `go depth 14`: **`453.641` nós em `661 ms`** (`686 kNPS`).
+  - Match `v8.3` vs `v8.2` (500j `5+0.1`, `-repeat`): **`98 - 62 - 340 [53,6%]`** → **`+25,1 ± 17,2 Elo`** (`LOS 99,8%`; **`~+131,6 Elo` sobre `v7.2`**).
+  - Lichess: pico **`2648`** Blitz (encerrada em `2635`).
 
 ---
 
 ### Motor `v8.4` — *Opening Variety* (Sem Livro), Saída Rápida em Lance Único & Fix SMP no `quiesce` (22/12/2026)
 - **Rede principal:** `v8_1536_rede1_best2` embutida.
 - **Novidades C++ (`Busca.h/.cpp`, `UCI.cpp`):**
-  - Opção UCI **`Opening Variety`** (`0..30 cp`, padrão `0` determinístico): nos primeiros `8` plies, usa busca *Soft-Window* na raiz para avaliar todos os candidatos dentro de `Opening Variety` cp do melhor e sorteia com peso quadrático (alternando `e4`, `d4`, `Nf3`, `c4` e defesas sem livro externo!).
-  - **Remoção da contenção atômica no `quiesce()`:** `qsearch_chamadas` e `qsearch_estouros` movidos para contadores locais no `SearchWorker` com flush único ao fim da busca (`+25%` a `+40%` NPS em `Threads = 2`, saltando para **`1,33 MNPS`**!).
-  - **Saída rápida em lance único legal** (`depth 4` quando `lances_legais.contador == 1`).
-  - *(Experimentos de `Node-Based Time Management` + `ch4` + `CapHist` no LMR testados em `v8.4` beta e revertidos após `-15,1` / `-21,6 Elo` vs `v8.3`.)*
-- **Benchmarks, Match & Lichess `v8.4`:**
-  - Kiwipete `go depth 14` (`Threads=1`, `Opening Variety=0`): **exatos `453.641` nós** (`667 ms`, `680–727 kNPS`, equivalência 100% com `v8.3`).
-  - `Threads=2` (`go movetime 1000`): **`1,33 MNPS`** (`depth 14` em `265 ms` vs `436 ms` na `v8.3`).
-  - Match `v8.4` vs `v8.3` (120j `5+0.1`, `-repeat`): **`20 - 16 - 84 [51,7%]`** → **`+11,6 ± 34,1 Elo`** (`LOS 74,8%`; Brancas `51,7%`, Pretas `51,6%`, `0` timeouts e `0` mates).
-  - Lichess (`@BarbaBrancaBot`, `Threads=2`, `Hash=256`, `Opening Variety: 12`): **finalizou em `2658` Blitz** *(Âncora Oficial do Ranking!)*.
+  - Opção UCI **`Opening Variety`** (`0..30 cp`, padrão `0`), contadores locais de `quiesce` no `SearchWorker` (`1,33 MNPS` em `Threads=2`) e saída rápida em lance único (`depth 4`).
+- **Match & Lichess `v8.4`:**
+  - Match `v8.4` vs `v8.3` (120j `5+0.1`, `-repeat`): **`20 - 16 - 84 [51,7%]`** → **`+11,6 ± 34,1 Elo`** (`LOS 74,8%`).
+  - Lichess (`@BarbaBrancaBot`, `Threads=2`, `Hash=256`, `Opening Variety: 12`): **finalizou em `2658` Blitz** *(Âncora Oficial do Ranking)*.
 
 ---
 
-### `v8.5_1536_rede2_best` + Motor `v8.5` (`BarbaBranca-v8.5.2`) — Self-Play Datagen C++, Portabilidade Linux & 1ª Rede *Self-Play (Eval + WDL)* (23–24/12/2026) — **CAMPEÃ ATUAL**
+### `v8.5_1536_rede2_best` + Motor `v8.5` (`BarbaBranca-v8.5.2`) — Self-Play Datagen C++, Portabilidade Linux & 1ª Rede *Self-Play* (23–24/12/2026)
 - **Arquivo:** `Melhores_Redes/1536_Neuronios/barba_branca_v8.5_1536_rede2_best.nnue` (`Magic = 0x77332214`, `37.800.996` bytes)
-- **Novidades C++ da `v8.5` (`bit_utils.h`, `Datagen.h/.cpp`, `Busca.h/.cpp`, `Barba_Branca.cpp`, `GeradorMovimentos.cpp`, `Tabuleiro.cpp`, `UCI.cpp`):**
-  - **Portabilidade Windows (MSVC 2022) + Linux (Colab `g++ -O3 -march=native`):** guardas `#ifdef _WIN32` / `#ifdef _MSC_VER` e `__builtin_ctzll` / `__builtin_popcountll` em `bit_utils.h`; CLI `--nnue <arquivo>` e `--datagen`.
-  - **Gerador *Self-Play Datagen* nativo em C++ (`Datagen.h/.cpp` + `Busca::buscar_datagen()`):**
-    - Multi-thread independente por núcleo (`Hash 16 MB/thread`, `Threads=1`, zero contenção), abertura aleatória controlada (`8–9` plies, filtro `|eval| <= 350 cp`), adjudicação de vitórias/empates e filtro estrito de **posições quietas** (fora de xeque, melhor lance sem captura e sem promoção).
-    - **Formato binário ultracompacto de `32 bytes`/posição (`.dat`):** `occ (8 B) + pieces[16] (16 B, 4 bits/peça) + score_cp (2 B STM) + stm (1 B) + wdl (1 B real da partida: +1/0/-1) + piece_count (1 B) + 3 B pad`.
-    - Validação local (`validar_selfplay_dat.py`, 4 threads, `3000` nodes): `493 pos/s`, **`0` erros estruturais**, `49,8% / 50,2%` STM, média `+11,31 cp`, sanidade sinal `77,2% / 80,1%`.
-- **Dataset *Self-Play* gerado no Colab CPU (`30.000.000` posições = `~960 MB`):**
-  - `selfplay_v85_lote1.dat` (`10M`) + `selfplay_v85_lote2.dat` (`10M`) + `selfplay_v85_lote3.dat` (`10M`) gerados pela `v8.5` com `rede1_best2`.
-  - Estatísticas reais dos `30M`: **Média STM = `+12,38 cp`** | `WDL (+1: 9.470.784 / 0: 11.169.541 / -1: 9.359.675)` — simetria perfeita!
-- **Treino (`treinar_colab_barba_branca_v8_selfplay.py`, GPU `L4`, `3,2 min/época`):**
-  - Decodificador C++ `-O3` embutido carrega os `30M` direto em `int16` (`4,08 GB` RAM) em **`11,5s`**, com **shuffle global posição-por-posição em toda época** + validação interna de `200.000` posições (`SP-Val`) + backup automático no Google Drive.
-  - Fine-tuning descongelado a partir de `barba_branca_v8_1536_rede1_best2.nnue.pt`: `batch 16384`, `lr 5.0e-4 → 1e-5` (Cosine, `warmup 150`), perda **`Eval + WDL real da partida`** (`game_wdl_lambda = 0.35`, `cp_weight = 0.15`).
-  - Melhor checkpoint salvo automaticamente na **Época 2** (`barba_branca_v8.5_1536_rede2_best.nnue`): **`SP-Val loss = 0,043580`** (`-35,6%` vs `0,067616` inicial), `SP-Val MAE = 49,11 cp` (`Vies = -1,82 cp`), `FINAIS (validador_novo) = 86,22 cp` (`-3,07 cp` vs `rede1_best2`), `mate = 359,30 cp` (`-52,7 cp` vs `rede1_best2`).
-- **Validação C++ & Match `v8.5_1536_rede2_best`:**
-  - `TESTE 1 (Vertical) = 0 cp`, `TESTE 1B (Horizontal HM) = 0 cp`, `TESTE 2A (AVX2 vs Escalar) = 0 cp`, `max|w1|=937`, `max|w2|=1960`.
-  - Escada material perfeitamente monotônica: `Startpos (+31) < Peão (+191) < Cavalo (+478) < Torre (+516) < Dama (+659)`.
-  - Match **`v8.5_1536_rede2_best`** vs `v8.5_1536_rede1_best2.1` (500j `5+0.1`, `-repeat`): **`102 - 84 - 314 [51,8%]`** → **`+12,5 ± 18,6 Elo`** (`LOS 90,7%`; Brancas `67 - 27 - 156 [58,0%]`, `0` timeouts; **`+27,8 Elo`** sobre a Época 8 `rede2` e **`~+155,7 Elo` acumulados sobre a `v7.2`**!).
+- **Novidades C++:** Portabilidade Windows MSVC + Linux GCC (`--nnue`, `--datagen`), gerador *Self-Play Datagen* em C++ (`SelfPlayEntry` de 32 bytes/pos, `Eval + WDL` real da partida).
+- **Dataset & Treino:** `30M` posições (`lote1..3.dat`), `treinar_colab_barba_branca_v8_selfplay.py`, melhor checkpoint na Época 2 (`SP-Val = 0,043580`, `49,11 cp`).
+- **Match & Lichess:** `102 - 84 - 314` vs `v8.5_rede1` (**`+12,5 ± 18,6 Elo`**, LOS `90,7%`; Lichess **`2669`**).
 
 ---
 
-### Modelo para Copiar nas Próximas Redes (`v8.5_1536_rede3`, `v8.6`, `v9`...)
+### `v8.6_1536_rede3.1_best` / `rede4_best` + Motor `v8.6` (25–27/12/2026) — Congelada em `dev-v8`
+- **Novidades C++:** Opção UCI **`Contempt`** (`-50..100 cp`, padrão `0`, com escala dinâmica por material e avaliação da raiz).
+- **Datasets & Treino:** Novos lotes `selfplay_v85_lote4..5.dat` (`30M`, gerados pela `rede2_best`) + `selfplay_v86_lote6..7.dat` (`30M`, gerados pela `rede3.1_best`, `2500` nós, `--sample-pct 50`) combinados com `dataset_unificado_v5_stm_bal.bin` (`56M`).
+- **Matches & Lichess:**
+  - `v8.6_1536_rede3.1_best` vs `rede2_best` (500j): **`130 - 70 - 300`** (**`+41,9 ± 19,2 Elo`**, LOS `100,0%`, 5 mates vs 0; Lichess pico **`2680`**).
+  - `v8.6_1536_rede4_best` (Ép. 9) e `rede4.1_best` (Ép. 13): média `+6,3` / `+5,2 Elo` em 1000j vs `3.1` (`~2718`).
+
+---
+
+### `v9.0_1024_rede1` + Motor `v9.0` — Arquitetura Profunda Geração 6 (`DeepPairwiseSCReLU`, `25,3 MB`) (28/12/2026) — Branch `dev-v9`
+- **Arquivo:** `Melhores_Redes/.../barba_branca_v9.0_1024_rede1.nnue` (`Magic = 0x77332215`, **`25.318.436` bytes**)
+- **Arquitetura:** `DeepPairwiseNetV9` — `12.288 (16KB-HM) (+768) → 1024×2 (int16, QA=255) → Pairwise (512×2 = 1024 uint8 [0..127], >> 9) → L1 (16 neurônios, int8 QB=64, SCReLU) → L2 (32 neurônios, float32, SCReLU) → Out (32→1) + Skip (16→1)`, tudo fatorizado (`base + delta`) por **8 Output Buckets**.
+- **Otimização AVX2 (`EvaluateV9AVX2`):** `Pairwise` vetorizado, extração branchless `nnz` (`constexpr kNnz[256][8]`), `L1` em `int8` transposto `(8, 256, 16, 4)` com `_mm256_maddubs_epi16` desenrolado 2× e `L2/Out/Skip` em `float32` AVX2 (`+22,5%` NPS no Kiwipete: `406 → 497 kNPS`).
+- **Dataset & Treino (`treinar_colab_barba_branca_v9.py`, GPU `L4`):**
+  - `60M` self-play (`lote4..7.dat`) + `56,01M` `dataset_unificado_v5_stm_bal.bin` = **`115.715.174` posições/época** (`14` épocas, `batch 32768`, `lr 1e-3 → 1e-5`, `warmup 400`, `ft_dropout 0.03`, `0.85 * WDL_MSE(K=4) + 0.15 * SmoothL1`, `game_wdl_lambda 0.25`).
+- **Validação (Época 14 — `rede1`):**
+  - `Treino`: `loss=0,029155`, `MAE=41,35 cp` | `SP-Val`: `loss=0,038542`, `MAE=47,96 cp`, `Viés=+2,05 cp`.
+  - `validador_novo.bin`: `AB=69,11`, `MJ=86,68`, `FIN=74,14`, **`SEM_MATE=72,77 cp`**, **`GLOBAL=80,10 cp`** | `max|ft|=896`, `max|l1_i8|=78`.
+  - Validação C++ bit a bit: `TESTE 1 = 0 cp`, `TESTE 1B = 0 cp`, `TESTE 2A (AVX2 vs Escalar) = 0 cp`.
+- **Matches (`UHO_4060_v4.epd`, `-repeat`):**
+  - vs `v8.6_1536_rede3.1_best` (500j): **`144 - 113 - 243`** (**`+21,6 ± 21,8 Elo`**, LOS `97,3%`; est. **`~2734`**).
+  - vs `v9.0_1024_rede1_best` (Ép. 9, 500j): `121 - 116 - 263` (`+3,5 Elo`).
+  - Lichess (C++ pré-fixes): oscilou entre `2625` e `2680` Blitz.
+
+---
+
+### Motor `v9.1` & `v9.1.1` — Correção 3-Fold, `K+B+RP`, Fail-Soft & Time Management (29/12/2026)
+- **Mesma rede campeã:** `v9.0_1024_rede1.nnue` embutida.
+- **Novidades C++ (`Busca.h/.cpp`, `Avaliacao.cpp`, `UCI.h/.cpp`):**
+  - **Fix `Busca::is_draw`:** passou a exigir `>= 2` ocorrências prévias em `ptr_historico` (3-fold real), eliminando falsos empates `0.00` em repetições 2-fold pré-raiz (comprovado no lance 100 de `CYvh238R`: `0 cp` → `-1126 cp`).
+  - **Fortaleza `K+B+RP` em `Avaliacao.cpp`:** reconhece Rei + Bispo(s) da cor errada + peão(s) de torre (`a`/`h`) vs Rei sozinho (`0 cp` quando o rei defensor está a `dist <= 1` da casa de promoção; `eval / 8` caso contrário).
+  - **`rule50 > 20`:** desconto da regra dos 50 lances inicia só após 20 plies sem progresso (`(220 - rule50) / 200`), evitando inverter `improving` artificialmente.
+  - **Fail-Soft real em `alphabeta()` e `quiesce()`:** destravou *Double Extensions* e re-buscas pós-LMR (mantendo clamp seguro em `alfa` quando `pruned_any == true`) + proteção de `killer_moves`/`counter_moves` durante `in_singular`.
+  - **Time Management + `go nodes`:** fator de abertura progressivo (`45% → 100%` nos primeiros 16 plies), teto `hard_ms <= 30%` do tempo restante, `limite_suave` em `85% * 75%` na `v9.1.1` e suporte efetivo a `go nodes X` (`uint64_t`).
+- **Matches (`UHO_4060_v4.epd`, `15+0.1`, `-repeat`):**
+  - `v9.1_1024_rede1` vs `v9.0_1024_rede1` (360j): **`96 - 75 - 189 [52,9%]`** → **`+20,3 ± 24,7 Elo`** (`LOS 94,6%`, Brancas `72,8%`, apenas 5 derrotas em 180j de Brancas).
+  - `v9.1.1_1024_rede1` (`85LL`): ganho transitivo estimado de **`~+21 Elo`** sobre `v9.1` (est. **`~2775`**).
+
+---
+
+### Motor `v9.2` (`v9.2_1024_rede1`) — Redução de EBF, Podas Ampliadas & `root_depth` (29/12/2026) — **CAMPEÃ ATUAL**
+- **Mesma rede campeã:** `v9.0_1024_rede1.nnue` embutida (`BarbaBranca-v9.2.1-win-x64-avx2.exe`).
+- **Novidades C++ (`Busca.cpp`):**
+  - **Correção de `improving` invertido no `RFP`** + ampliação para `profundidade <= 8` com margem `max(60, 75*d - (improving ? 20*d : 0))`.
+  - **Teto de Check Extension:** `root_depth` no `SearchWorker` com limite `ply < 2 * w.root_depth` (mantendo extensão em `profundidade == 0` para preservar tática de horizonte).
+  - **Podas de quietos ampliadas:** `LMP` (`4 + d^2` / `3 + d^2/2`) e `Futility` (`120*d` / `85*d`) até `profundidade <= 6`; `History Pruning` até `profundidade <= 5`.
+  - **`LMR_TABLE` mais seletiva:** `0.85 + log(d) * log(m) / 2.00` (antes `0.75 + ... / 2.25`).
+  - **Otimizações de velocidade:** guarda rápido `eval + 1100 >= beta + 180` no `ProbCut` e `SEE` preguiçoso na `quiesce()` (`agressor > vitima || is_promo`).
+- **Benchmarks & Match `v9.2`:**
+  - `position startpos go depth 18`: caiu de **`2.300.063` nós (`2.875 ms`)** → **`817.936` nós (`1.154 ms`)** — **`-64,4%` nós / `2,5×` mais rápido** (`+1,5` a `+2` plies extras pelo mesmo tempo!).
+  - Match **`v9.2_1024_rede1`** vs `v9.1.1_1024_rede1` (360j, `UHO_4060_v4.epd`, `15+0.1`, `-repeat`): **`102 - 81 - 177 [52,9%]`** → **`+20,3 ± 25,6 Elo`** (`LOS 94,0%`; Brancas `90 - 6 - 84 [73,3%]`; **`~+60 Elo` puros no C++ desde a `v9.0`**; est. **`~2796`**!).
+
+---
+
+### Modelo para Copiar nas Próximas Redes (`v9.2_1024_rede2`, `v9.3`, `v10`...)
 - **Arquivo:** `Melhores_Redes/...`
 - **Arquitetura:** ...
 - **Datasets de origem:** ...
 - **Script de preparação/treino:** ...
 - **Hiperparâmetros:** épocas, batch, lr, loss...
 - **Validação:** SP-Val / MAE Global / por camada...
-- **Matches (tc=5+0.1 / 10+0.1):** placar e Elo...
+- **Matches (tc=5+0.1 / 15+0.1):** placar e Elo...

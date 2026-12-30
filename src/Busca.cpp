@@ -35,7 +35,7 @@ static void init_lmr_table() {
     if (inicializada) return;
     for (int d = 1; d < 64; ++d) {
         for (int m = 1; m < 64; ++m) {
-            LMR_TABLE[d][m] = static_cast<int>(0.75 + std::log(d) * std::log(m) / 2.25);
+            LMR_TABLE[d][m] = static_cast<int>(0.85 + std::log(d) * std::log(m) / 2.00);
         }
     }
     inicializada = true;
@@ -43,6 +43,7 @@ static void init_lmr_table() {
 
 struct SearchWorker {
     int id = 0;
+    int root_depth = 0;
     uint64_t nodes_local = 0;
     uint64_t nodes_flushed = 0;
 
@@ -81,6 +82,7 @@ struct SearchWorker {
     }
 
     void limpar_busca() {
+        root_depth = 0;
         nodes_local = 0;
         nodes_flushed = 0;
         qsearch_chamadas_local = 0;
@@ -763,6 +765,7 @@ void Busca::executar_worker_auxiliar(int worker_id, Tabuleiro tab_local, int pro
         if (stop_flag->load(std::memory_order_relaxed)) break;
 
         if (depth >= 4 && ((depth + worker_id) % 2 == 0)) continue;
+        w.root_depth = depth;
 
         if (depth < 6) {
             ultimo_score = alphabeta(w, tab_local, depth, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
@@ -897,6 +900,7 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
     int ultimo_score_completo = 0;
 
     for (int depth = 1; depth <= profundidade_max; ++depth) {
+        w0.root_depth = depth;
         int score = 0;
         Movimento novo_best = Movimento();
 
@@ -1062,7 +1066,7 @@ void Busca::procurar_melhor_lance(Tabuleiro& tab, int profundidade_max, int temp
             }
             else {
                 // Se estavel e ja passou de 70% do limite suave, a proxima depth provavelmente vai estourar muito
-                long long base_suave = instavel ? (tempo_soft_ms * 120LL / 100LL) : (tempo_soft_ms * 55LL / 100LL);
+                long long base_suave = instavel ? (tempo_soft_ms * 125LL / 100LL) : (tempo_soft_ms * 85LL / 100LL);
                 limite_suave = instavel ? base_suave : (base_suave * 75LL / 100LL);
             }
             if (tempo_gasto >= limite_suave) {
@@ -1190,7 +1194,9 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
     }
 
     bool em_xeque = esta_em_xeque(tab);
-    if (!in_singular && em_xeque && ply < MAX_PLY_SAFE - 8) profundidade++;
+    if (!in_singular && em_xeque && ply < 2 * w.root_depth && ply < MAX_PLY_SAFE - 8) {
+        profundidade++;
+    }
 
     if (profundidade <= 0) return quiesce(w, tab, alfa, beta, ply);
 
@@ -1252,8 +1258,8 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         }
 
         // 2. REVERSE FUTILITY PRUNING
-        int rfp_margin = std::max(70, 85 * profundidade - (improving ? 0 : 20 * profundidade));
-        if (profundidade <= 6 && beta < MATE_IN_MAX_PLY && beta > -MATE_IN_MAX_PLY &&
+        int rfp_margin = std::max(60, 75 * profundidade - (improving ? 20 * profundidade : 0));
+        if (profundidade <= 8 && beta < MATE_IN_MAX_PLY && beta > -MATE_IN_MAX_PLY &&
             eval - rfp_margin >= beta) {
             return beta;
         }
@@ -1281,7 +1287,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         }
 
         // 4. PROBCUT
-        if (profundidade >= 5 && std::abs(beta) < MATE_IN_MAX_PLY) {
+        if (profundidade >= 5 && std::abs(beta) < MATE_IN_MAX_PLY && eval + 1100 >= beta + 180) {
             int pc_beta = beta + 180;
             if (!tt_hit || tte_local.profundidade < profundidade - 3 ||
                 score_from_tt(tte_local.pontuacao, ply) >= pc_beta) {
@@ -1382,13 +1388,15 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         }
 
         if (!is_pv && !em_xeque && !in_singular && moves_searched > 0) {
-            if (is_quiet && profundidade <= 5) {
-                int lmp_threshold = improving ? (4 + 2 * profundidade * profundidade) : (3 + profundidade * profundidade);
-                bool podar_lmp = (profundidade <= 4 && moves_searched >= lmp_threshold);
-                bool podar_hist = (profundidade <= 3 && hist_score < -2500 * profundidade);
+            if (is_quiet && profundidade <= 6) {
+                int lmp_threshold = improving
+                    ? (4 + profundidade * profundidade)
+                    : (3 + (profundidade * profundidade) / 2);
+                bool podar_lmp = (moves_searched >= lmp_threshold);
+                bool podar_hist = (profundidade <= 5 && hist_score < -2500 * profundidade);
                 bool podar_fut = false;
-                if (profundidade <= 4 && alfa < MATE_IN_MAX_PLY && alfa > -MATE_IN_MAX_PLY) {
-                    int fut_margin = (improving ? 130 : 95) * profundidade;
+                if (alfa < MATE_IN_MAX_PLY && alfa > -MATE_IN_MAX_PLY) {
+                    int fut_margin = (improving ? 120 : 85) * profundidade;
                     podar_fut = (stat_eval + fut_margin <= alfa);
                 }
 
@@ -1398,7 +1406,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                         continue;
                     }
                 }
-                else if (SEE_Local::calcular(tab, m) < -65 * profundidade && !lance_da_xeque(tab, m)) {
+                else if (profundidade <= 5 && SEE_Local::calcular(tab, m) < -65 * profundidade && !lance_da_xeque(tab, m)) {
                     pruned_any = true;
                     continue;
                 }
@@ -1664,7 +1672,9 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
                 pruned_any = true;
                 continue;
             }
-            if (SEE_Local::calcular(tab, m) < 0) {
+            const bool precisa_see = is_promo ||
+                (SEE_Local::valor_peca(tipo_da_peca(tab.get_peca_em(m.de))) > SEE_Local::valor_peca(m.peca_capturada));
+            if (precisa_see && SEE_Local::calcular(tab, m) < 0) {
                 pruned_any = true;
                 continue;
             }
@@ -1781,6 +1791,8 @@ Movimento Busca::obter_lance_tuning(Tabuleiro& tab, int profundidade_max) {
     SearchWorker& w0 = *workers[0];
     w0.limpar_busca();
 
+    w0.root_depth = std::max(1, profundidade_max);
+
     if (profundidade_max <= 0) {
         alphabeta(w0, tab, 0, -INFINITO_LOCAL, INFINITO_LOCAL, 0, false, true);
     }
@@ -1833,6 +1845,7 @@ Movimento Busca::buscar_datagen(Tabuleiro& tab, uint64_t max_nodes,
     int best_score = 0;
 
     for (int depth = 1; depth <= max_depth; ++depth) {
+        w0.root_depth = depth;
         node_limit = (depth == 1) ? 0ULL : max_nodes;
         int sc = 0;
         if (depth < 6) {

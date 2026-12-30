@@ -10,7 +10,6 @@
 #include "bit_utils.h"
 #include "bit_tabl.h"
 
-
 #ifdef _MSC_VER
 #include <intrin.h>
 #endif

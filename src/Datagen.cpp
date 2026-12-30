@@ -6,13 +6,18 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <mutex>
 #include <random>
+#include <sstream>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -21,7 +26,7 @@ namespace {
     static constexpr const char* STARTPOS_FEN =
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-    inline SelfPlayEntry empacotar_posicao(const Tabuleiro& tab, int score_cp) {
+    inline SelfPlayEntry empacotar_posicao(const Tabuleiro& tab, int score_cp, int score_clamp) {
         SelfPlayEntry e{};
         e.occ = tab.get_ocupadas();
         Bitboard b = e.occ;
@@ -43,7 +48,7 @@ namespace {
             idx++;
         }
 
-        e.score_cp = static_cast<int16_t>(std::clamp(score_cp, -1200, 1200));
+        e.score_cp = static_cast<int16_t>(std::clamp(score_cp, -score_clamp, score_clamp));
         e.stm = (tab.get_lado_a_jogar() == Cor::Branco) ? 0 : 1;
         e.wdl = 0;
         e.piece_count = static_cast<uint8_t>(idx);
@@ -64,14 +69,219 @@ namespace {
         return false;
     }
 
+    inline bool eh_inteiro_str(const std::string& s) {
+        if (s.empty()) return false;
+        for (unsigned char c : s) {
+            if (!std::isdigit(c)) return false;
+        }
+        return true;
+    }
+
+    // Extrai FEN limpa de linha EPD ou FEN (ignora opcodes como "bm", "ce", ";", etc.)
+    std::string extrair_fen_de_epd(const std::string& linha) {
+        size_t semi = linha.find(';');
+        std::string limpa = (semi == std::string::npos) ? linha : linha.substr(0, semi);
+        std::istringstream iss(limpa);
+        std::string p[6];
+        for (int i = 0; i < 4; ++i) {
+            if (!(iss >> p[i])) return "";
+        }
+        if (p[0].find('/') == std::string::npos) return "";
+        if (p[1] != "w" && p[1] != "b") return "";
+
+        std::string t5, t6;
+        if ((iss >> t5) && eh_inteiro_str(t5)) {
+            p[4] = t5;
+            if ((iss >> t6) && eh_inteiro_str(t6)) {
+                p[5] = t6;
+            }
+            else {
+                p[5] = "1";
+            }
+        }
+        else {
+            p[4] = "0";
+            p[5] = "1";
+        }
+
+        return p[0] + " " + p[1] + " " + p[2] + " " + p[3] + " " + p[4] + " " + p[5];
+    }
+
+    std::vector<std::string> carregar_livro_epd(const std::string& path) {
+        std::vector<std::string> fens;
+        if (path.empty()) return fens;
+
+        std::ifstream fin(path);
+        if (!fin.is_open()) {
+            std::cerr << "[Datagen] AVISO: Nao foi possivel abrir livro EPD: " << path << std::endl;
+            return fens;
+        }
+
+        std::string linha;
+        while (std::getline(fin, linha)) {
+            if (!linha.empty() && linha.back() == '\r') linha.pop_back();
+            std::string fen = extrair_fen_de_epd(linha);
+            if (!fen.empty()) {
+                fens.push_back(std::move(fen));
+            }
+        }
+        return fens;
+    }
+
+    // Gera um final pratico realista de 6 a 10 pecas (Buckets 1 e 2)
+    bool gerar_final_aleatorio(Tabuleiro& tab, std::mt19937_64& rng) {
+        for (int tentativa = 0; tentativa < 32; ++tentativa) {
+            char b[64];
+            std::memset(b, 0, sizeof(b));
+
+            int kw = static_cast<int>(rng() & 63ULL);
+            int kb = static_cast<int>(rng() & 63ULL);
+            int df = std::abs((kw & 7) - (kb & 7));
+            int dr = std::abs((kw >> 3) - (kb >> 3));
+            if (df <= 1 && dr <= 1) continue;
+
+            b[kw] = 'K';
+            b[kb] = 'k';
+
+            auto colocar_livre = [&](char ch, bool peao) {
+                for (int t = 0; t < 20; ++t) {
+                    int sq = peao ? (8 + static_cast<int>(rng() % 48ULL)) : static_cast<int>(rng() & 63ULL);
+                    if (b[sq] == 0) {
+                        b[sq] = ch;
+                        return true;
+                    }
+                }
+                return false;
+                };
+
+            const int tipo = static_cast<int>(rng() % 100ULL);
+            if (tipo < 20) {
+                // 20% Finais puros de peoes (6..10 pecas)
+                int pw = 2 + static_cast<int>(rng() % 3ULL);
+                int pb = 2 + static_cast<int>(rng() % 3ULL);
+                for (int i = 0; i < pw; ++i) colocar_livre('P', true);
+                for (int i = 0; i < pb; ++i) colocar_livre('p', true);
+            }
+            else if (tipo < 50) {
+                // 30% Finais de torres
+                int sub = static_cast<int>(rng() % 3ULL);
+                if (sub == 0) {
+                    colocar_livre('R', false);
+                    colocar_livre('r', false);
+                    int pw = 1 + static_cast<int>(rng() % 3ULL);
+                    int pb = 1 + static_cast<int>(rng() % 3ULL);
+                    for (int i = 0; i < pw; ++i) colocar_livre('P', true);
+                    for (int i = 0; i < pb; ++i) colocar_livre('p', true);
+                }
+                else if (sub == 1) {
+                    colocar_livre('R', false); colocar_livre('R', false);
+                    colocar_livre('r', false); colocar_livre('r', false);
+                    int pw = 1 + static_cast<int>(rng() % 2ULL);
+                    int pb = 1 + static_cast<int>(rng() % 2ULL);
+                    for (int i = 0; i < pw; ++i) colocar_livre('P', true);
+                    for (int i = 0; i < pb; ++i) colocar_livre('p', true);
+                }
+                else {
+                    bool inv = (rng() & 1ULL) != 0;
+                    colocar_livre(inv ? 'r' : 'R', false);
+                    char menor = (rng() & 1ULL) ? (inv ? 'B' : 'b') : (inv ? 'N' : 'n');
+                    colocar_livre(menor, false);
+                    int pw = 2 + static_cast<int>(rng() % 2ULL);
+                    int pb = 2 + static_cast<int>(rng() % 2ULL);
+                    for (int i = 0; i < pw; ++i) colocar_livre('P', true);
+                    for (int i = 0; i < pb; ++i) colocar_livre('p', true);
+                }
+            }
+            else if (tipo < 75) {
+                // 25% Finais de pecas menores
+                int sub = static_cast<int>(rng() % 2ULL);
+                if (sub == 0) {
+                    colocar_livre((rng() & 1ULL) ? 'B' : 'N', false);
+                    colocar_livre((rng() & 1ULL) ? 'b' : 'n', false);
+                    int pw = 2 + static_cast<int>(rng() % 2ULL);
+                    int pb = 2 + static_cast<int>(rng() % 2ULL);
+                    for (int i = 0; i < pw; ++i) colocar_livre('P', true);
+                    for (int i = 0; i < pb; ++i) colocar_livre('p', true);
+                }
+                else {
+                    colocar_livre((rng() & 1ULL) ? 'B' : 'N', false);
+                    colocar_livre((rng() & 1ULL) ? 'B' : 'N', false);
+                    colocar_livre((rng() & 1ULL) ? 'b' : 'n', false);
+                    colocar_livre((rng() & 1ULL) ? 'b' : 'n', false);
+                    int pw = 1 + static_cast<int>(rng() % 2ULL);
+                    int pb = 1 + static_cast<int>(rng() % 2ULL);
+                    for (int i = 0; i < pw; ++i) colocar_livre('P', true);
+                    for (int i = 0; i < pb; ++i) colocar_livre('p', true);
+                }
+            }
+            else {
+                // 25% Finais de damas ou dama vs torre + menor
+                if (rng() & 1ULL) {
+                    colocar_livre('Q', false);
+                    colocar_livre('q', false);
+                    int pw = 1 + static_cast<int>(rng() % 3ULL);
+                    int pb = 1 + static_cast<int>(rng() % 3ULL);
+                    for (int i = 0; i < pw; ++i) colocar_livre('P', true);
+                    for (int i = 0; i < pb; ++i) colocar_livre('p', true);
+                }
+                else {
+                    bool inv = (rng() & 1ULL) != 0;
+                    colocar_livre(inv ? 'q' : 'Q', false);
+                    colocar_livre(inv ? 'R' : 'r', false);
+                    colocar_livre((rng() & 1ULL) ? (inv ? 'B' : 'b') : (inv ? 'N' : 'n'), false);
+                    int pw = 1 + static_cast<int>(rng() % 2ULL);
+                    int pb = 1 + static_cast<int>(rng() % 2ULL);
+                    for (int i = 0; i < pw; ++i) colocar_livre('P', true);
+                    for (int i = 0; i < pb; ++i) colocar_livre('p', true);
+                }
+            }
+
+            std::string fen;
+            fen.reserve(64);
+            for (int r = 7; r >= 0; --r) {
+                int vaz = 0;
+                for (int f = 0; f < 8; ++f) {
+                    char ch = b[r * 8 + f];
+                    if (ch == 0) {
+                        vaz++;
+                    }
+                    else {
+                        if (vaz > 0) { fen.push_back(static_cast<char>('0' + vaz)); vaz = 0; }
+                        fen.push_back(ch);
+                    }
+                }
+                if (vaz > 0) fen.push_back(static_cast<char>('0' + vaz));
+                if (r > 0) fen.push_back('/');
+            }
+            fen += (rng() & 1ULL) ? " w - - 0 1" : " b - - 0 1";
+
+            if (!tab.set_from_fen(fen)) continue;
+
+            const Cor us = tab.get_lado_a_jogar();
+            const Cor them = (us == Cor::Branco) ? Cor::Preto : Cor::Branco;
+            if (tab.casa_esta_atacada(tab.get_casa_rei(them), us)) continue;
+            if (tab.tem_material_insuficiente()) continue;
+
+            ListaMovimentosPilha leg;
+            GeradorMovimentos::gerar_movimentos(tab, leg);
+            if (leg.contador > 0) return true;
+        }
+        return false;
+    }
+
 } // namespace
 
 namespace Datagen {
 
     void executar(const DatagenConfig& cfg) {
         const int n_threads = std::clamp(cfg.threads, 1, 64);
-
         const int sample_pct = std::clamp(cfg.sample_pct, 1, 100);
+        const int max_depth = std::clamp(cfg.max_depth, 4, 32);
+        const int endgame_pct = std::clamp(cfg.endgame_pct, 0, 100);
+        const int book_pct = std::clamp(cfg.book_pct, 0, 100);
+        const int score_clamp = std::clamp(cfg.score_clamp, 500, 30000);
+
+        const std::vector<std::string> book_fens = carregar_livro_epd(cfg.book_path);
 
         FILE* fout = std::fopen(cfg.output_path.c_str(), "wb");
         if (!fout) {
@@ -83,13 +293,18 @@ namespace Datagen {
         std::setvbuf(fout, io_buf.data(), _IOFBF, BUFSZ);
 
         std::cout << "====================================================================\n"
-            << "  BarbaBranca v8.6 — Self-Play Datagen C++ (32 bytes/pos, Eval+WDL)\n"
+            << "  BarbaBranca v9.3 Datagen Pro - Self-Play C++ (32 B/pos, Eval+WDL)\n"
             << "  Threads: " << n_threads
             << " | Nodes/lance: " << cfg.nodes_per_move
-            << " | Sample: " << sample_pct << "%"
-            << " | Meta: " << cfg.target_positions << " pos\n"
-            << "  Saida:   " << cfg.output_path
+            << " | MaxDepth: " << max_depth
+            << " | Sample: " << sample_pct << "%\n"
+            << "  Meta:    " << cfg.target_positions << " pos"
+            << " | Clamp: +-" << score_clamp << " cp"
             << " | Hash/thread: " << cfg.hash_mb_per_thread << " MB\n"
+            << "  Book:    " << (book_fens.empty() ? "<nenhum>" : cfg.book_path)
+            << " (" << book_fens.size() << " fens, " << book_pct << "% das aberturas)\n"
+            << "  Finais:  " << endgame_pct << "% (6-10 pecas praticas)\n"
+            << "  Saida:   " << cfg.output_path << "\n"
             << "====================================================================\n" << std::flush;
 
         std::mutex io_mtx;
@@ -120,50 +335,98 @@ namespace Datagen {
 
             while (!done.load(std::memory_order_relaxed)) {
                 busca.limpar_memoria();
-                tab.set_from_fen(STARTPOS_FEN);
                 historico.clear();
-                historico.push_back(tab.get_chave_zobrist());
                 game_buf.clear();
 
-                
-                // 1. Abertura aleatoria controlada (8 a 11 plies — 50/50 Brancas/Pretas)
-                const int open_plies = 8 + static_cast<int>(rng() & 3ULL);
-                bool abertura_ok = true;
-                for (int p = 0; p < open_plies; ++p) {
-                    GeradorMovimentos::gerar_movimentos(tab, legais);
-                    if (legais.contador == 0 || tab.tem_material_insuficiente()) {
-                        abertura_ok = false;
-                        break;
-                    }
-                    int idx = static_cast<int>(rng() % static_cast<uint64_t>(legais.contador));
-                    tab.fazer_movimento(legais.lances[idx]);
+                const int roll = static_cast<int>(rng() % 100ULL);
+                const bool usar_final = (roll < endgame_pct);
+                const bool usar_book = !usar_final && !book_fens.empty() &&
+                    (static_cast<int>(rng() % 100ULL) < book_pct);
+
+                int start_record_ply = 0;
+                bool pos_ok = true;
+
+                if (usar_final) {
+                    if (!gerar_final_aleatorio(tab, rng)) continue;
                     historico.push_back(tab.get_chave_zobrist());
+
+                    int init_sc = 0;
+                    busca.buscar_datagen(tab, 1500, historico, init_sc, 10);
+                    if (std::abs(init_sc) > 450) continue;
+
+                    for (int k = 0; k < 2; ++k) {
+                        GeradorMovimentos::gerar_movimentos(tab, legais);
+                        if (legais.contador == 0 || tab.tem_material_insuficiente()) {
+                            pos_ok = false;
+                            break;
+                        }
+                        int sc_tmp = 0;
+                        Movimento m_tmp = busca.buscar_datagen(tab, 1500, historico, sc_tmp, 10);
+                        tab.fazer_movimento(m_tmp);
+                        historico.push_back(tab.get_chave_zobrist());
+                    }
+                    start_record_ply = 2;
                 }
-                if (!abertura_ok) continue;
+                else if (usar_book) {
+                    const std::string& fen = book_fens[rng() % book_fens.size()];
+                    if (!tab.set_from_fen(fen)) continue;
+                    historico.push_back(tab.get_chave_zobrist());
 
-                // Filtro de abertura equilibrada (evita aberturas aleatorias ja perdidas)
-                int init_sc = 0;
-                busca.buscar_datagen(tab, 1500, historico, init_sc, 8);
-                if (std::abs(init_sc) > 300) continue;
+                    const int extra_plies = 1 + static_cast<int>(rng() & 1ULL);
+                    for (int p = 0; p < extra_plies; ++p) {
+                        GeradorMovimentos::gerar_movimentos(tab, legais);
+                        if (legais.contador == 0 || tab.tem_material_insuficiente()) {
+                            pos_ok = false;
+                            break;
+                        }
+                        int idx = static_cast<int>(rng() % static_cast<uint64_t>(legais.contador));
+                        tab.fazer_movimento(legais.lances[idx]);
+                        historico.push_back(tab.get_chave_zobrist());
+                    }
+                    if (!pos_ok) continue;
 
-                // 2. Partida self-play completa
+                    int init_sc = 0;
+                    busca.buscar_datagen(tab, 1500, historico, init_sc, 8);
+                    if (std::abs(init_sc) > 350) continue;
+                    start_record_ply = extra_plies;
+                }
+                else {
+                    tab.set_from_fen(STARTPOS_FEN);
+                    historico.push_back(tab.get_chave_zobrist());
+
+                    const int open_plies = 8 + static_cast<int>(rng() & 3ULL);
+                    for (int p = 0; p < open_plies; ++p) {
+                        GeradorMovimentos::gerar_movimentos(tab, legais);
+                        if (legais.contador == 0 || tab.tem_material_insuficiente()) {
+                            pos_ok = false;
+                            break;
+                        }
+                        int idx = static_cast<int>(rng() % static_cast<uint64_t>(legais.contador));
+                        tab.fazer_movimento(legais.lances[idx]);
+                        historico.push_back(tab.get_chave_zobrist());
+                    }
+                    if (!pos_ok) continue;
+
+                    int init_sc = 0;
+                    busca.buscar_datagen(tab, 1500, historico, init_sc, 8);
+                    if (std::abs(init_sc) > 300) continue;
+                    start_record_ply = open_plies;
+                }
+
+                if (!pos_ok) continue;
+
                 int8_t result_white = 0;
                 int win_streak = 0;
                 int draw_streak = 0;
 
-                for (int ply = open_plies; ply < 400; ++ply) {
+                for (int ply = start_record_ply; ply < 400; ++ply) {
                     GeradorMovimentos::gerar_movimentos(tab, legais);
                     const Cor us = tab.get_lado_a_jogar();
                     const Cor them = (us == Cor::Branco) ? Cor::Preto : Cor::Branco;
                     const bool em_xeque = tab.casa_esta_atacada(tab.get_casa_rei(us), them);
 
                     if (legais.contador == 0) {
-                        if (em_xeque) {
-                            result_white = (us == Cor::Branco) ? -1 : +1;
-                        }
-                        else {
-                            result_white = 0;
-                        }
+                        result_white = em_xeque ? ((us == Cor::Branco) ? -1 : +1) : 0;
                         break;
                     }
 
@@ -175,9 +438,8 @@ namespace Datagen {
                     }
 
                     int score = 0;
-                    Movimento best = busca.buscar_datagen(tab, cfg.nodes_per_move, historico, score, 12);
+                    Movimento best = busca.buscar_datagen(tab, cfg.nodes_per_move, historico, score, max_depth);
 
-                    // Adjudicacao de vitoria
                     if (std::abs(score) >= 2000) {
                         win_streak += 2;
                     }
@@ -194,10 +456,9 @@ namespace Datagen {
                         break;
                     }
 
-                    // Adjudicacao de empate
-                    if (ply >= 60 && std::abs(score) <= 10) {
+                    if (ply >= 85 && std::abs(score) <= 10) {
                         draw_streak++;
-                        if (draw_streak >= 8) {
+                        if (draw_streak >= 12) {
                             result_white = 0;
                             break;
                         }
@@ -206,12 +467,11 @@ namespace Datagen {
                         draw_streak = 0;
                     }
 
-                    // Filtro cirurgico: posicoes quietas + subamostragem para dobrar diversidade de jogos
                     const bool is_capture = (best.peca_capturada != TipoPeca::NUM_TIPOS);
                     const bool is_promo = ((best.flag & MovimentoFlag::Promocao) != MovimentoFlag::Nenhum);
                     if (!em_xeque && !is_capture && !is_promo && std::abs(score) < 25000) {
                         if (sample_pct >= 100 || static_cast<int>(rng() % 100ULL) < sample_pct) {
-                            game_buf.push_back(empacotar_posicao(tab, score));
+                            game_buf.push_back(empacotar_posicao(tab, score, score_clamp));
                         }
                     }
 
@@ -221,12 +481,10 @@ namespace Datagen {
 
                 if (game_buf.empty()) continue;
 
-                // Preenche WDL real da partida pela perspectiva STM de cada posicao
                 for (auto& e : game_buf) {
                     e.wdl = (e.stm == 0) ? result_white : static_cast<int8_t>(-result_white);
                 }
 
-                // Grava lote de forma thread-safe
                 {
                     std::lock_guard<std::mutex> lock(io_mtx);
                     if (!done.load(std::memory_order_relaxed)) {
