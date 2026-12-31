@@ -391,7 +391,7 @@ namespace Datagen {
                     int init_sc = 0;
                     busca.buscar_datagen(tab, 1500, historico, init_sc, 8);
                     if (std::abs(init_sc) > 350) continue;
-                    start_record_ply = extra_plies;
+                    start_record_ply = 16 + extra_plies;
                 }
                 else {
                     tab.set_from_fen(STARTPOS_FEN);
@@ -459,9 +459,9 @@ namespace Datagen {
                         break;
                     }
 
-                    if (ply >= 85 && std::abs(score) <= 10) {
+                    if (ply >= 80 && std::abs(score) <= 15) {
                         draw_streak++;
-                        if (draw_streak >= 12) {
+                        if (draw_streak >= 10) {
                             result_white = 0;
                             break;
                         }
@@ -474,7 +474,12 @@ namespace Datagen {
                     const bool is_capture = (best.peca_capturada != TipoPeca::NUM_TIPOS);
                     const bool is_promo = ((best.flag & MovimentoFlag::Promocao) != MovimentoFlag::Nenhum);
                     if (n_pcs >= 6 && !em_xeque && !is_capture && !is_promo && std::abs(score) < 25000) {
-                        if (sample_pct >= 100 || static_cast<int>(rng() % 100ULL) < sample_pct) {
+                        int eff_pct;
+                        if (n_pcs >= 24)      eff_pct = std::min(100, (sample_pct * 140) / 100); // AB: ~84% (se sample=60)
+                        else if (n_pcs >= 14) eff_pct = std::min(100, (sample_pct * 125) / 100); // MJ: ~75% (se sample=60)
+                        else                  eff_pct = std::max(10, (sample_pct * 40) / 100); // FIN: ~24% (se sample=60)
+
+                        if (eff_pct >= 100 || static_cast<int>(rng() % 100ULL) < eff_pct) {
                             game_buf.push_back(empacotar_posicao(tab, score, score_clamp));
                         }
                     }

@@ -470,7 +470,7 @@ int main(int argc, char* argv[]) {
     AvaliacaoPeoes::inicializar_mascaras();
 
     std::string pasta_base = obter_diretorio_do_executavel();
-    std::string versao = "v9.0_1024_rede1";
+    std::string versao = "v9.3_1024_autora_best";
     bool carregou_nnue = false;
 
     // 1. Se passou --nnue <arquivo>, carrega ela primeiro (ideal para Linux/Colab)
