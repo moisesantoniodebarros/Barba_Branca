@@ -60,7 +60,7 @@ struct SearchWorker {
 
     Movimento killer_moves[MAX_PROFUNDIDADE_BUSCA][2]{};
     Movimento counter_moves[2][64][64]{};
-    int history_moves[2][64][64]{};
+    int16_t history_moves[2][64][64][2][2]{};
     int16_t cont_history[12][64][12][64]{};
     int cap_history[12][64][6]{};
 
@@ -102,7 +102,10 @@ struct SearchWorker {
         for (int c = 0; c < 2; ++c)
             for (int f = 0; f < 64; ++f)
                 for (int t = 0; t < 64; ++t)
-                    history_moves[c][f][t] /= 2;
+                    for (int oa = 0; oa < 2; ++oa)
+                        for (int da = 0; da < 2; ++da)
+                            history_moves[c][f][t][oa][da] =
+                            static_cast<int16_t>(history_moves[c][f][t][oa][da] / 2);
 
         for (int p1 = 0; p1 < 12; ++p1)
             for (int t1 = 0; t1 < 64; ++t1)
@@ -142,6 +145,42 @@ static inline bool esta_em_xeque(const Tabuleiro& tab) {
         tab.get_casa_rei(tab.get_lado_a_jogar()),
         lado_oposto(tab.get_lado_a_jogar())
     );
+}
+
+static inline Bitboard calcular_ameacas(const Tabuleiro& tab, Cor cor_atacante) {
+    constexpr Bitboard FILE_A_LOC = 0x0101010101010101ULL;
+    constexpr Bitboard FILE_H_LOC = 0x8080808080808080ULL;
+
+    Bitboard ameacas = 0ULL;
+    Bitboard peoes = tab.get_pecas(cor_atacante, TipoPeca::Peao);
+    if (cor_atacante == Cor::Branco) {
+        ameacas |= ((peoes & ~FILE_A_LOC) << 7) | ((peoes & ~FILE_H_LOC) << 9);
+    }
+    else {
+        ameacas |= ((peoes & ~FILE_A_LOC) >> 9) | ((peoes & ~FILE_H_LOC) >> 7);
+    }
+
+    for (Bitboard b = tab.get_pecas(cor_atacante, TipoPeca::Cavalo); b; pop_lsb(b)) {
+        ameacas |= ataques_cavalo_bb[to_u8(bit_para_casa(b))];
+    }
+
+    Bitboard rei = tab.get_pecas(cor_atacante, TipoPeca::Rei);
+    if (rei) {
+        ameacas |= ataques_rei_bb[to_u8(bit_para_casa(rei))];
+    }
+
+    Bitboard occ = tab.get_ocupadas();
+    Bitboard diag = tab.get_pecas(cor_atacante, TipoPeca::Bispo) | tab.get_pecas(cor_atacante, TipoPeca::Dama);
+    for (Bitboard b = diag; b; pop_lsb(b)) {
+        ameacas |= Ataques::get_ataques_bispo(bit_para_casa(b), occ);
+    }
+
+    Bitboard ort = tab.get_pecas(cor_atacante, TipoPeca::Torre) | tab.get_pecas(cor_atacante, TipoPeca::Dama);
+    for (Bitboard b = ort; b; pop_lsb(b)) {
+        ameacas |= Ataques::get_ataques_torre(bit_para_casa(b), occ);
+    }
+
+    return ameacas;
 }
 
 static inline bool lance_da_xeque(const Tabuleiro& tab, const Movimento& m) {
@@ -472,15 +511,16 @@ public:
         TAG_CAPTURE_PENDING_SEE = 1,
         TAG_BAD_CAPTURE = 2
     };
-
+        
     MovePicker(const Tabuleiro& tab, const Movimento& tt_mov, const Movimento& excl_mov,
         const Movimento& k1, const Movimento& k2, const Movimento& cm,
-        const int history[2][64][64],
+        const int16_t history[2][64][64][2][2],
         const int16_t(*ch1)[64], const int16_t(*ch2)[64],
         const int cap_hist[12][64][6])
         : tab_ref(tab), tt_move(tt_mov), excluded_move(excl_mov),
         killer1(k1), killer2(k2), counter_move(cm),
         history_ref(history), ch1_ref(ch1), ch2_ref(ch2), cap_hist_ref(cap_hist),
+        ameacas_ref(0ULL), ameacas_calculadas(false),
         count(0), current_index(0), is_qsearch(false), em_xeque_q(false)
     {
         if (excluded_move.de == excluded_move.para &&
@@ -503,9 +543,10 @@ public:
     }
 
     MovePicker(const Tabuleiro& tab, bool em_xeque, const Movimento& tt_mov,
-        const int history[2][64][64], const int cap_hist[12][64][6])
+        const int16_t history[2][64][64][2][2], const int cap_hist[12][64][6])
         : tab_ref(tab), tt_move(tt_mov), excluded_move(),
         history_ref(history), ch1_ref(nullptr), ch2_ref(nullptr), cap_hist_ref(cap_hist),
+        ameacas_ref(0ULL), ameacas_calculadas(false),
         count(0), current_index(0), is_qsearch(true), em_xeque_q(em_xeque)
     {
         bool tt_q_ok = (tt_move.de != tt_move.para) &&
@@ -579,6 +620,14 @@ public:
         return Movimento();
     }
 
+    inline Bitboard get_ameacas() {
+        if (!ameacas_calculadas) {
+            ameacas_ref = calcular_ameacas(tab_ref, lado_oposto(tab_ref.get_lado_a_jogar()));
+            ameacas_calculadas = true;
+        }
+        return ameacas_ref;
+    }
+
 private:
     const Tabuleiro& tab_ref;
     Movimento tt_move;
@@ -586,7 +635,9 @@ private:
     Movimento killer1;
     Movimento killer2;
     Movimento counter_move;
-    const int (*history_ref)[64][64] = nullptr;
+    const int16_t(*history_ref)[64][64][2][2] = nullptr;
+    Bitboard ameacas_ref = 0ULL;
+    bool ameacas_calculadas = false;
     const int16_t(*ch1_ref)[64] = nullptr;
     const int16_t(*ch2_ref)[64] = nullptr;
     const int (*cap_hist_ref)[64][6] = nullptr;
@@ -617,9 +668,12 @@ private:
 
         count = lista_raw.contador;
         Cor lado = tab_ref.get_lado_a_jogar();
-        const int (*hist_lado)[64] = history_ref[to_u8(lado)];
+        const int16_t(*hist_lado)[64][2][2] = history_ref[to_u8(lado)];
 
         int write_idx = 0;
+        if (!is_qsearch || em_xeque_q) {
+            get_ameacas();
+        }
         for (int i = 0; i < count; ++i) {
             const Movimento& m = lista_raw.lances[i];
             if (tt_move.de != tt_move.para && m == tt_move) {
@@ -644,7 +698,7 @@ private:
         count = write_idx;
     }
 
-    int calcular_score(const Movimento& m, const int hist_lado[64][64], uint8_t& out_tag) const {
+    int calcular_score(const Movimento& m, const int16_t hist_lado[64][64][2][2], uint8_t& out_tag) const {
         if ((m.flag & MovimentoFlag::Promocao) == MovimentoFlag::Promocao) {
             int bonus = (m.peca_capturada != TipoPeca::NUM_TIPOS) ? get_val(m.peca_capturada) : 0;
             if (m.peca_promocao == TipoPeca::Dama) {
@@ -674,13 +728,15 @@ private:
         if (counter_move.de != counter_move.para && m == counter_move) return 6500000;
 
         int p_id = peca_id_em(tab_ref, m.de);
-        int h = hist_lado[to_u8(m.de)][to_u8(m.para)];
+        int oa = static_cast<int>((ameacas_ref >> to_u8(m.de)) & 1ULL);
+        int da = static_cast<int>((ameacas_ref >> to_u8(m.para)) & 1ULL);
+        int h = hist_lado[to_u8(m.de)][to_u8(m.para)][oa][da];
         if (ch1_ref) h += ch1_ref[p_id][to_u8(m.para)];
         if (ch2_ref) h += ch2_ref[p_id][to_u8(m.para)];
         return h;
     }
 
-    int calcular_score_quiesce(const Movimento& m, const int hist_lado[64][64]) const {
+    int calcular_score_quiesce(const Movimento& m, const int16_t hist_lado[64][64][2][2]) const {
         if ((m.flag & MovimentoFlag::Promocao) == MovimentoFlag::Promocao && m.peca_promocao == TipoPeca::Dama) {
             int bonus = (m.peca_capturada != TipoPeca::NUM_TIPOS) ? get_val(m.peca_capturada) : 0;
             return 200000 + bonus;
@@ -693,7 +749,9 @@ private:
             return 100000 + ((vitima * 10) - agressor) * 4 + (cap_h / 16);
         }
         if (em_xeque_q) {
-            return hist_lado[to_u8(m.de)][to_u8(m.para)];
+            int oa = static_cast<int>((ameacas_ref >> to_u8(m.de)) & 1ULL);
+            int da = static_cast<int>((ameacas_ref >> to_u8(m.para)) & 1ULL);
+            return hist_lado[to_u8(m.de)][to_u8(m.para)][oa][da];
         }
         return 0;
     }
@@ -1348,7 +1406,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
     const int16_t(*ch1)[64] = (ply >= 1 && w.piece_stack[ply - 1] >= 0)
         ? w.cont_history[w.piece_stack[ply - 1]][w.to_stack[ply - 1]] : nullptr;
     const int16_t(*ch2)[64] = (ply >= 2 && w.piece_stack[ply - 2] >= 0)
-        ? w.cont_history[w.piece_stack[ply - 2]][w.to_stack[ply - 2]] : nullptr;
+        ? w.cont_history[w.piece_stack[ply - 2]][w.to_stack[ply - 2]] : nullptr;    
 
     MovePicker picker(tab, tt_move, excluded_move, w.killer_moves[ply][0], w.killer_moves[ply][1], cm,
         w.history_moves, ch1, ch2, w.cap_history);
@@ -1382,7 +1440,10 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
         int p_mov = peca_id_em(tab, m.de);
         int hist_score = 0;
         if (is_quiet) {
-            hist_score = w.history_moves[to_u8(lado)][to_u8(m.de)][to_u8(m.para)];
+            Bitboard ameacas = picker.get_ameacas();
+            int oa = static_cast<int>((ameacas >> to_u8(m.de)) & 1ULL);
+            int da = static_cast<int>((ameacas >> to_u8(m.para)) & 1ULL);
+            hist_score = w.history_moves[to_u8(lado)][to_u8(m.de)][to_u8(m.para)][oa][da];
             if (ch1) hist_score += ch1[p_mov][to_u8(m.para)];
             if (ch2) hist_score += ch2[p_mov][to_u8(m.para)];
         }
@@ -1543,6 +1604,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                     int bonus = std::min(300 * profundidade - 250, 2000);
 
                     if (is_quiet) {
+                        Bitboard ameacas = picker.get_ameacas();
                         if (!in_singular) {
                             if (w.killer_moves[ply][0] != m) {
                                 w.killer_moves[ply][1] = w.killer_moves[ply][0];
@@ -1554,7 +1616,10 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                             }
                         }
 
-                        atualizar_hist_i32(w.history_moves[to_u8(lado)][to_u8(m.de)][to_u8(m.para)], bonus);
+                        int m_oa = static_cast<int>((ameacas >> to_u8(m.de)) & 1ULL);
+                        int m_da = static_cast<int>((ameacas >> to_u8(m.para)) & 1ULL);
+                        atualizar_hist_i16(w.history_moves[to_u8(lado)][to_u8(m.de)][to_u8(m.para)][m_oa][m_da], bonus);
+
                         if (ply >= 1 && w.piece_stack[ply - 1] >= 0) {
                             atualizar_hist_i16(w.cont_history[w.piece_stack[ply - 1]][w.to_stack[ply - 1]][p_mov][to_u8(m.para)], bonus);
                         }
@@ -1566,7 +1631,11 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
                         for (int i = 0; i < quiets_count - 1; ++i) {
                             const Movimento& qm = quiets_searched[i];
                             int qp = quiets_pieces[i];
-                            atualizar_hist_i32(w.history_moves[to_u8(lado)][to_u8(qm.de)][to_u8(qm.para)], malus);
+
+                            int q_oa = static_cast<int>((ameacas >> to_u8(qm.de)) & 1ULL);
+                            int q_da = static_cast<int>((ameacas >> to_u8(qm.para)) & 1ULL);
+                            atualizar_hist_i16(w.history_moves[to_u8(lado)][to_u8(qm.de)][to_u8(qm.para)][q_oa][q_da], malus);
+
                             if (ply >= 1 && w.piece_stack[ply - 1] >= 0) {
                                 atualizar_hist_i16(w.cont_history[w.piece_stack[ply - 1]][w.to_stack[ply - 1]][qp][to_u8(qm.para)], malus);
                             }
@@ -1654,6 +1723,7 @@ int Busca::quiesce(SearchWorker& w, Tabuleiro& tab, int alfa, int beta, int ply)
         if (!promo_pawns && stand_pat + 1050 < alfa) return alfa;
     }
 
+    
     MovePicker picker(tab, em_xeque, tt_move, w.history_moves, w.cap_history);
     Movimento m;
     Movimento best_move = Movimento();
