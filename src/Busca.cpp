@@ -1539,7 +1539,7 @@ int Busca::alphabeta(SearchWorker& w, Tabuleiro& tab, int profundidade, int alfa
             int reducao = 0;
             if (profundidade >= 3 && moves_searched > 2 && (is_quiet || is_bad_capture) && !em_xeque) {
                 int d_idx = std::min(63, profundidade);
-                int m_idx = std::min(63, moves_searched);
+                int m_idx = is_quiet ? std::min(63, moves_searched) : std::min(63, std::max(1, captures_count));
                 reducao = LMR_TABLE[d_idx][m_idx];
 
                 if (!is_pv) reducao++;
