@@ -21,17 +21,18 @@ static_assert(sizeof(SelfPlayEntry) == 32, "SelfPlayEntry deve ter exatamente 32
 
 struct DatagenConfig {
     int threads = 4;
-    uint64_t nodes_per_move = 6500;
+    uint64_t nodes_per_move = 5000;
     uint64_t target_positions = 1000000;
     size_t hash_mb_per_thread = 16;
-    uint64_t seed = 20261230ULL;
-    int sample_pct = 50;
+    uint64_t seed = 20270102ULL;
+    int sample_pct = 60;
     int max_depth = 18;
-    int endgame_pct = 15;
-    int book_pct = 75;
+    int endgame_pct = 5;       // Finais praticos 6-10 pecas (B1/B2)
+    int endgame35_pct = 15;    // Finais nativos 3-5 pecas (B0)
+    int book_pct = 80;         // % das partidas normais usando livro EPD
     int score_clamp = 1500;
     std::string book_path = "";
-    std::string output_path = "selfplay_v93.dat";
+    std::string output_path = "selfplay_v96.dat";
 };
 
 namespace Datagen {

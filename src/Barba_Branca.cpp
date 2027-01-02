@@ -457,6 +457,8 @@ int main(int argc, char* argv[]) {
         else if (arg == "--sample-pct" && i + 1 < argc) dg_cfg.sample_pct = std::stoi(argv[++i]);
         else if (arg == "--depth" && i + 1 < argc) dg_cfg.max_depth = std::stoi(argv[++i]);
         else if (arg == "--endgame-pct" && i + 1 < argc) dg_cfg.endgame_pct = std::stoi(argv[++i]);
+        else if (arg == "--endgame35-pct" && i + 1 < argc) dg_cfg.endgame35_pct = std::stoi(argv[++i]);
+        else if (arg == "--book-pct" && i + 1 < argc) dg_cfg.book_pct = std::stoi(argv[++i]);
         else if (arg == "--book-pct" && i + 1 < argc) dg_cfg.book_pct = std::stoi(argv[++i]);
         else if (arg == "--clamp" && i + 1 < argc) dg_cfg.score_clamp = std::stoi(argv[++i]);
         else if (arg == "--book" && i + 1 < argc) dg_cfg.book_path = argv[++i];
@@ -470,7 +472,7 @@ int main(int argc, char* argv[]) {
     AvaliacaoPeoes::inicializar_mascaras();
 
     std::string pasta_base = obter_diretorio_do_executavel();
-    std::string versao = "v9.0_1024_rede1";
+    std::string versao = "v9.5_1024_hibrida1";
     bool carregou_nnue = false;
 
     // 1. Se passou --nnue <arquivo>, carrega ela primeiro (ideal para Linux/Colab)
